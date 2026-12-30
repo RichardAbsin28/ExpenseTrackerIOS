@@ -8,9 +8,7 @@ struct ContentView: View {
         TabView {
             Tab("Overview", systemImage: "chart.pie") {
                 NavigationStack {
-                    ContentUnavailableView("No Budget Yet", systemImage: "dollarsign.circle",
-                                           description: Text("Monthly budgets will appear here."))
-                        .navigationTitle("Overview")
+                    OverviewView()
                         .toolbar { addToolbar }
                 }
             }

@@ -141,6 +141,11 @@ private struct TransactionRow: View {
                 Text(transaction.category.rawValue)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                if transaction.kind == .credit {
+                    Text(transaction.offsetCategory.map { "Offsets \($0.rawValue)" } ?? "Unallocated")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if let date = LedgerDay(key: transaction.dayKey).date() {
                     Text(date, format: .dateTime.year().month(.abbreviated).day())
                         .font(.caption)

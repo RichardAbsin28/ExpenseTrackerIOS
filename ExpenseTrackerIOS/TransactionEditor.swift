@@ -4,6 +4,8 @@ import SwiftData
 struct TransactionEditor: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Query(sort: [SortDescriptor(\LedgerTransaction.dayKey, order: .reverse),
+                  SortDescriptor(\LedgerTransaction.name)]) private var transactions: [LedgerTransaction]
     @FocusState private var focusedField: Field?
     @State private var draft: TransactionDraft
     @State private var errorMessage: String?
@@ -21,6 +23,21 @@ struct TransactionEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    if transaction == nil {
+                        Picker("Type", selection: Binding(
+                            get: { draft.kind },
+                            set: { draft.changeKind(to: $0) }
+                        )) {
+                            Text("Purchase").tag(TransactionKind.purchase)
+                            Text("Credit").tag(TransactionKind.credit)
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("transactionKind")
+                    } else {
+                        LabeledContent("Type", value: draft.kind == .credit ? "Credit" : "Purchase")
+                    }
+                }
                 Section {
                     TextField("Name", text: $draft.name)
                         .focused($focusedField, equals: .name)
@@ -47,6 +64,9 @@ struct TransactionEditor: View {
                         .pickerStyle(.menu)
                         .accessibilityIdentifier("transactionCategory")
                     }
+                }
+                if draft.kind == .credit {
+                    creditAllocation
                 }
                 Section("Notes") {
                     TextField("Optional notes", text: $draft.notes, axis: .vertical)
@@ -95,6 +115,43 @@ struct TransactionEditor: View {
         }
     }
 
+    private var linkedPurchase: LedgerTransaction? {
+        transactions.first { $0.id == draft.linkedPurchaseID && $0.kind == .purchase }
+    }
+
+    private var creditAllocation: some View {
+        Section {
+            NavigationLink {
+                PurchasePicker(
+                    purchases: transactions.filter { $0.kind == .purchase },
+                    selectedID: draft.linkedPurchaseID
+                ) { purchase in
+                    draft.link(to: purchase)
+                }
+            } label: {
+                LabeledContent("Link Purchase", value: linkedPurchase?.name ?? "None")
+            }
+            .accessibilityIdentifier("creditPurchasePicker")
+
+            if let purchase = linkedPurchase {
+                LabeledContent("Offsets Category", value: purchase.category.rawValue)
+            } else {
+                Picker("Offset Category", selection: $draft.offsetCategory) {
+                    Text("Unallocated").tag(nil as Category?)
+                    ForEach(Category.allCases.filter { $0 != .credits }, id: \.self) { category in
+                        Text(category.rawValue).tag(Optional(category))
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("creditOffsetCategory")
+            }
+        } header: {
+            Text("Credit Allocation")
+        } footer: {
+            Text("Record refunds, reimbursements and card benefits. Link to the original purchase if its full amount was recorded. Credit card bill payments are transfers.")
+        }
+    }
+
     private func save(addAnother: Bool) {
         do {
             try TransactionLedger.save(draft, editing: transaction, in: context)
@@ -115,5 +172,73 @@ struct TransactionEditor: View {
             savedMessage = nil
             errorMessage = "Unable to save. Your inputs are still here. Try again."
         }
+    }
+}
+
+
+private struct PurchasePicker: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+    let purchases: [LedgerTransaction]
+    let selectedID: UUID?
+    let selection: (LedgerTransaction?) -> Void
+
+    private var matchingPurchases: [LedgerTransaction] {
+        let filter = LedgerFilter(search: search)
+        return purchases.filter(filter.matches)
+    }
+
+    var body: some View {
+        List {
+            Button {
+                select(nil)
+            } label: {
+                HStack {
+                    Text("No linked purchase")
+                    Spacer()
+                    if selectedID == nil { Image(systemName: "checkmark") }
+                }
+            }
+            .accessibilityIdentifier("unlinkCredit")
+
+            if matchingPurchases.isEmpty {
+                ContentUnavailableView("No Purchases", systemImage: "magnifyingglass")
+                    .listRowBackground(Color.clear)
+            } else {
+                ForEach(matchingPurchases) { purchase in
+                    Button {
+                        select(purchase)
+                    } label: {
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(purchase.name)
+                                    .foregroundStyle(.primary)
+                                Text(purchase.category.rawValue)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                if let date = LedgerDay(key: purchase.dayKey).date() {
+                                    Text(date, format: .dateTime.year().month(.abbreviated).day())
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Text(Money.display(cents: purchase.entry.signedCents))
+                                .foregroundStyle(.primary)
+                                .monospacedDigit()
+                            if purchase.id == selectedID { Image(systemName: "checkmark") }
+                        }
+                    }
+                    .accessibilityIdentifier("linkPurchase-\(purchase.name)")
+                }
+            }
+        }
+        .navigationTitle("Link Purchase")
+        .searchable(text: $search, prompt: "Search purchases")
+    }
+
+    private func select(_ purchase: LedgerTransaction?) {
+        selection(purchase)
+        dismiss()
     }
 }

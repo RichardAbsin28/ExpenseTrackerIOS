@@ -49,6 +49,24 @@ struct LedgerMonth: Codable, Hashable, Comparable {
         return Self(key: month == 12 ? (year + 1) * 100 + 1 : key + 1)
     }
 
+    var previous: Self {
+        let year = key / 100
+        let month = key % 100
+        return Self(key: month == 1 ? (year - 1) * 100 + 12 : key - 1)
+    }
+
+    var firstDay: LedgerDay { LedgerDay(key: key * 100 + 1) }
+
+    var days: ClosedRange<LedgerDay> {
+        let calendar = Calendar(identifier: .gregorian)
+        let dayCount = calendar.range(of: .day, in: .month, for: firstDay.date()!)!.count
+        return firstDay...LedgerDay(key: key * 100 + dayCount)
+    }
+
+    var title: String {
+        firstDay.date()!.formatted(.dateTime.month(.wide).year())
+    }
+
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.key < rhs.key }
 }
 

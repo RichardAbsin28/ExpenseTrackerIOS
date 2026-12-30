@@ -5,11 +5,16 @@ import SwiftData
 struct ExpenseTrackerIOSApp: App {
     private let store = Result {
 #if DEBUG
-        let inMemory = ProcessInfo.processInfo.arguments.contains("--ui-test")
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "--ui-test-session"),
+           arguments.indices.contains(index + 1), let id = UUID(uuidString: arguments[index + 1]) {
+            let url = FileManager.default.temporaryDirectory.appending(path: "LedgerUITest-\(id).store")
+            return try LedgerStore.makeContainer(storeURL: url)
+        }
+        return try LedgerStore.makeContainer(inMemory: arguments.contains("--ui-test"))
 #else
-        let inMemory = false
+        return try LedgerStore.makeContainer()
 #endif
-        return try LedgerStore.makeContainer(inMemory: inMemory)
     }
 
     var body: some Scene {

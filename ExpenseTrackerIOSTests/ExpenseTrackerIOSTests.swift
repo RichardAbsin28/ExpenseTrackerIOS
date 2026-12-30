@@ -174,4 +174,141 @@ struct ExpenseTrackerIOSTests {
         #expect(remaining.first?.offsetCategory == .shopping)
         #expect(remaining.first?.entry.signedCents == -7500)
     }
+
+    @Test func linkedAndUnallocatedCreditsReconcileByRecordedMonth() throws {
+        let container = try LedgerStore.makeContainer(inMemory: true)
+        let context = ModelContext(container)
+        let january = LedgerMonth(key: 202701)
+        let february = january.next
+
+        var original = TransactionDraft()
+        original.name = "Shopping"
+        original.amount = "200"
+        original.category = .shopping
+        original.date = try #require(january.firstDay.date())
+        let purchase = try TransactionLedger.save(original, in: context)
+
+        var refund = TransactionDraft()
+        refund.changeKind(to: .credit)
+        refund.name = "Card benefit"
+        refund.amount = "75"
+        refund.date = original.date
+        refund.link(to: purchase)
+        let credit = try TransactionLedger.save(refund, in: context)
+        #expect(credit.category == .credits)
+        #expect(credit.entry.signedCents == -7500)
+        #expect(credit.linkedPurchaseID == purchase.id)
+        #expect(credit.offsetCategory == .shopping)
+        let januaryNet = SpendingSummary.calculate(entries: [purchase.entry, credit.entry], dates: january.days)
+        #expect(januaryNet.netCents == 12500)
+        #expect(januaryNet.categoryCents[.shopping] == 12500)
+
+        var editedCredit = TransactionDraft(transaction: credit)
+        editedCredit.date = try #require(february.firstDay.date())
+        try TransactionLedger.save(editedCredit, editing: credit, in: context)
+        #expect(SpendingSummary.calculate(entries: [purchase.entry, credit.entry], dates: january.days).netCents == 20000)
+        #expect(SpendingSummary.calculate(entries: [purchase.entry, credit.entry], dates: february.days).categoryCents[.shopping] == -7500)
+
+        var editedPurchase = TransactionDraft(transaction: purchase)
+        editedPurchase.category = .food
+        try TransactionLedger.save(editedPurchase, editing: purchase, in: context)
+        #expect(credit.offsetCategory == .food)
+
+        editedCredit = TransactionDraft(transaction: credit)
+        editedCredit.link(to: nil)
+        editedCredit.offsetCategory = nil
+        try TransactionLedger.save(editedCredit, editing: credit, in: context)
+        let unallocated = SpendingSummary.calculate(entries: [purchase.entry, credit.entry], dates: february.days)
+        #expect(unallocated.unallocatedCreditCents == -7500)
+        #expect(unallocated.netCents == -7500)
+
+        editedCredit.offsetCategory = .shopping
+        try TransactionLedger.save(editedCredit, editing: credit, in: context)
+        let allocated = SpendingSummary.calculate(entries: [purchase.entry, credit.entry], dates: february.days)
+        #expect(allocated.categoryCents[.shopping] == -7500)
+        #expect(allocated.unallocatedCreditCents == 0)
+        #expect(allocated.netCents == unallocated.netCents)
+        #expect(try context.fetchCount(FetchDescriptor<LedgerTransaction>()) == 2)
+    }
+
+    @Test func linkedCreditInheritsBudgetTreatmentAndRejectsInvalidLinks() throws {
+        let container = try LedgerStore.makeContainer(inMemory: true)
+        let context = ModelContext(container)
+        let month = LedgerMonth(key: 202701)
+        let purchase = LedgerTransaction(name: "Excluded purchase", amountCents: 600000,
+                                         day: month.firstDay, kind: .purchase, category: .shopping,
+                                         includedInBudget: false)
+        context.insert(purchase)
+        try context.save()
+
+        var draft = TransactionDraft()
+        draft.changeKind(to: .credit)
+        draft.name = "Refund"
+        draft.amount = "75"
+        draft.date = try #require(month.firstDay.date())
+        draft.linkedPurchaseID = UUID()
+        #expect(throws: TransactionValidationError.self) { try TransactionLedger.save(draft, in: context) }
+        #expect(try context.fetchCount(FetchDescriptor<LedgerTransaction>()) == 1)
+        draft.link(to: purchase)
+        let credit = try TransactionLedger.save(draft, in: context)
+        #expect(!credit.includedInBudget)
+        let entries = [purchase.entry, credit.entry]
+        #expect(SpendingSummary.calculate(entries: entries, dates: month.days).netCents == 0)
+        #expect(SpendingSummary.calculate(entries: entries, dates: month.days, includeExcluded: true).netCents == 592500)
+        try TransactionLedger.delete(purchase, in: context)
+        #expect(credit.linkedPurchaseID == nil)
+        #expect(credit.offsetCategory == .shopping)
+        #expect(credit.entry.signedCents == -7500)
+    }
+
+    @Test func monthlyBudgetHistoryPersistsAndDoesNotRollOver() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Ledger.store")
+        let january = LedgerMonth(key: 202701)
+        let february = january.next
+        let march = february.next
+        do {
+            let container = try LedgerStore.makeContainer(storeURL: url)
+            let context = ModelContext(container)
+            try BudgetLedger.establish(through: january, in: context)
+            #expect(try context.fetchCount(FetchDescriptor<MonthlyBudget>()) == 0)
+            #expect(throws: BudgetLedgerError.self) {
+                try BudgetLedger.setBudget(amountCents: 0, for: january, currentMonth: january, in: context)
+            }
+            try BudgetLedger.setBudget(amountCents: 530000, for: january, currentMonth: january, in: context)
+            try BudgetLedger.establish(through: february, in: context)
+            try BudgetLedger.setBudget(amountCents: 400000, for: january, currentMonth: february, in: context)
+            try BudgetLedger.setBudget(amountCents: 550000, for: march, currentMonth: february, in: context)
+            try BudgetLedger.establish(through: march.next, in: context)
+        }
+        let reopened = try LedgerStore.makeContainer(storeURL: url)
+        let context = ModelContext(reopened)
+        let budgets = try context.fetch(FetchDescriptor<MonthlyBudget>())
+        let amounts = Dictionary(uniqueKeysWithValues: budgets.map { ($0.monthKey, $0.amountCents) })
+        #expect(amounts[january.key] == 400000)
+        #expect(amounts[february.key] == 530000)
+        #expect(amounts[march.key] == 550000)
+        #expect(amounts[march.next.key] == 550000)
+        #expect(amounts[january.previous.key] == nil)
+        #expect(BudgetSummary(budgetCents: amounts[february.key], netCents: 364000).remainingCents == 166000)
+        #expect(BudgetSummary(budgetCents: amounts[february.key], netCents: 564000).remainingCents == -34000)
+    }
+
+    @Test func editingEarlierBudgetAfterSkippedMonthsPreservesElapsedDefaults() throws {
+        let container = try LedgerStore.makeContainer(inMemory: true)
+        let context = ModelContext(container)
+        let january = LedgerMonth(key: 202701)
+        let march = LedgerMonth(key: 202703)
+        try BudgetLedger.setBudget(amountCents: 530000, for: january, currentMonth: january, in: context)
+        try BudgetLedger.setBudget(amountCents: 450000, for: january, currentMonth: march, in: context)
+        let budgets = try context.fetch(FetchDescriptor<MonthlyBudget>())
+        let amounts = Dictionary(uniqueKeysWithValues: budgets.map { ($0.monthKey, $0.amountCents) })
+        #expect(amounts[january.key] == 450000)
+        #expect(amounts[january.next.key] == 530000)
+        #expect(amounts[march.key] == 530000)
+        #expect(LedgerMonth(key: 202802).days.upperBound.key == 20280229)
+        #expect(LedgerMonth(key: 202712).next.key == 202801)
+    }
 }
