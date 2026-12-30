@@ -30,6 +30,13 @@ struct LedgerDay: Codable, Hashable, Comparable {
 
     var month: LedgerMonth { LedgerMonth(key: key / 100) }
 
+    func date(timeZone: TimeZone = .current) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.date(from: DateComponents(year: key / 10000, month: key / 100 % 100,
+                                                  day: key % 100, hour: 12))
+    }
+
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.key < rhs.key }
 }
 
@@ -46,6 +53,15 @@ struct LedgerMonth: Codable, Hashable, Comparable {
 }
 
 enum Money {
+    static func inputText(cents: Int64) -> String {
+        let fraction = String(cents % 100)
+        return "\(cents / 100).\(fraction.count == 1 ? "0" + fraction : fraction)"
+    }
+
+    static func display(cents: Decimal) -> String {
+        (cents / 100).formatted(.currency(code: "USD"))
+    }
+
     /// Accept positive USD input with at most two fractional digits.
     static func cents(from input: String) -> Int64? {
         let parts = input.trimmingCharacters(in: .whitespacesAndNewlines)

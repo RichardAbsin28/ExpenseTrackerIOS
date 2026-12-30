@@ -3,7 +3,14 @@ import SwiftData
 
 @main
 struct ExpenseTrackerIOSApp: App {
-    private let store = Result { try LedgerStore.makeContainer() }
+    private let store = Result {
+#if DEBUG
+        let inMemory = ProcessInfo.processInfo.arguments.contains("--ui-test")
+#else
+        let inMemory = false
+#endif
+        return try LedgerStore.makeContainer(inMemory: inMemory)
+    }
 
     var body: some Scene {
         WindowGroup {

@@ -101,4 +101,77 @@ struct ExpenseTrackerIOSTests {
         #expect(west.key == 20261231)
         #expect(east.key == 20270101)
     }
+
+    @Test func transactionEntryEditAndFilter() throws {
+        let container = try LedgerStore.makeContainer(inMemory: true)
+        let context = ModelContext(container)
+        let day = LedgerDay(key: 20270105)
+        var draft = TransactionDraft()
+        #expect(throws: TransactionValidationError.self) { try TransactionLedger.save(draft, in: context) }
+        draft.name = "Coffee"
+        draft.amount = "4.257"
+        draft.category = .food
+        #expect(throws: TransactionValidationError.self) { try TransactionLedger.save(draft, in: context) }
+        #expect(try context.fetchCount(FetchDescriptor<LedgerTransaction>()) == 0)
+        draft.amount = "4.25"
+        draft.date = try #require(day.date())
+        draft.notes = "With a friend"
+        let coffee = try TransactionLedger.save(draft, in: context)
+        let firstID = coffee.id
+        draft.name = "Coffee beans"
+        draft.category = .shopping
+        let beans = try TransactionLedger.save(draft, in: context)
+        #expect(beans.id != firstID)
+        #expect(try context.fetchCount(FetchDescriptor<LedgerTransaction>()) == 2)
+        let range = LedgerDay(key: 20270101)...LedgerDay(key: 20270131)
+        let filtered = LedgerFilter(search: "COFFEE", category: .food, dateRange: range)
+        #expect(filtered.matches(coffee))
+        #expect(!filtered.matches(beans))
+        #expect(LedgerFilter(search: "beans").matches(beans))
+        #expect(LedgerFilter().matches(beans))
+        #expect(coffee.notes == "With a friend")
+        #expect(coffee.dayKey == 20270105)
+
+        var edited = TransactionDraft(transaction: coffee)
+        #expect(edited.amount == "4.25")
+        edited.amount = "6.00"
+        edited.category = .shopping
+        edited.date = try #require(LedgerDay(key: 20270201).date())
+        let validEdit = edited
+        edited.amount = "0"
+        #expect(throws: TransactionValidationError.self) {
+            try TransactionLedger.save(edited, editing: coffee, in: context)
+        }
+        #expect(coffee.amountCents == 425)
+        edited = validEdit
+        try TransactionLedger.save(edited, editing: coffee, in: context)
+        #expect(coffee.id == firstID)
+        #expect(coffee.amountCents == 600)
+        #expect(coffee.dayKey == 20270201)
+        #expect(coffee.category == .shopping)
+        #expect(!filtered.matches(coffee))
+        #expect(SpendingSummary.calculate(entries: [coffee.entry, beans.entry], dates: range).netCents == 425)
+        try TransactionLedger.delete(coffee, in: context)
+        #expect(try context.fetchCount(FetchDescriptor<LedgerTransaction>()) == 1)
+    }
+
+    @Test func deletingPurchaseRetainsLinkedCreditAllocation() throws {
+        let container = try LedgerStore.makeContainer(inMemory: true)
+        let context = ModelContext(container)
+        let day = LedgerDay(key: 20270105)
+        let purchase = LedgerTransaction(name: "Purchase", amountCents: 20000, day: day,
+                                         kind: .purchase, category: .shopping)
+        let credit = LedgerTransaction(name: "Refund", amountCents: 7500, day: day, kind: .credit,
+                                       category: .credits, linkedPurchaseID: purchase.id)
+        context.insert(purchase)
+        context.insert(credit)
+        try context.save()
+        try TransactionLedger.delete(purchase, in: context)
+        let remaining = try context.fetch(FetchDescriptor<LedgerTransaction>())
+        #expect(remaining.count == 1)
+        #expect(remaining.first?.id == credit.id)
+        #expect(remaining.first?.linkedPurchaseID == nil)
+        #expect(remaining.first?.offsetCategory == .shopping)
+        #expect(remaining.first?.entry.signedCents == -7500)
+    }
 }

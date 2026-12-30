@@ -102,10 +102,10 @@ Rank within each tier expresses product importance, not implementation order. Mi
 |---|---|---|---|---|---|
 | P0 / 1 | FR-005 | Overview, spending breakdown and drill-down | M3 | Not started | — |
 | P0 / 2 | FR-006 | Historical trends and filters | M3 | Not started | — |
-| P0 / 3 | FR-001 | Individual expense entry and category taxonomy | M1 | In progress | FinancialModel.swift, LedgerSchema.swift |
+| P0 / 3 | FR-001 | Individual expense entry and category taxonomy | M1 | In progress | FinancialModel.swift, LedgerSchema.swift, TransactionEditor.swift, TransactionLedger.swift; M1.3 UI/domain tests pass |
 | P0 / 4 | FR-004 | Monthly budget and history | M1 | In progress | FinancialModel.swift, LedgerSchema.swift |
 | P0 / 5 | FR-007 | Credits and reimbursements | M1 | In progress | FinancialModel.swift, LedgerSchema.swift |
-| P0 / 6 | FR-002 | Ledger search, filters, editing and deletion | M1–M5 | Not started | — |
+| P0 / 6 | FR-002 | Ledger search, filters, editing and deletion | M1–M5 | In progress | TransactionsView.swift, TransactionLedger.swift; M1.3 UI/domain tests pass |
 | P0 / 7 | FR-003 | On-device category suggestions | M2 | Not started | — |
 | P0 / 8 | FR-008 | Large purchases, budget exclusions and combined spending | M4 | Not started | — |
 | P0 / 9 | FR-010 | Event labels and event analytics | M5 | Not started | — |
@@ -485,7 +485,7 @@ Sequence follows dependency order, not priority rank. M1 is the first independen
 
 | ID | Objective | Requirements | Dependencies | Status | Gate/evidence |
 |---|---|---|---|---|---|
-| M1 | Local ledger, net spending and monthly budgets | FR-001, FR-002 (base), FR-004, FR-007; NFR-001–NFR-006 (base) | None | In progress | M1.1–M1.2 foundation builds; 8/8 simulator tests pass, see §11 |
+| M1 | Local ledger, net spending and monthly budgets | FR-001, FR-002 (base), FR-004, FR-007; NFR-001–NFR-006 (base) | None | In progress | M1.1–M1.3 foundation and transaction management; 10/10 simulator tests pass, see §11 |
 | M2 | Fast and useful expense entry | FR-003; FR-001 and FR-002 regression | M1 | Not started | — |
 | M3 | Spending overview and trends | FR-005, FR-006 (core and auxiliary metrics); NFR-002, NFR-004 | M1, M2 | Not started | — |
 | M4 | Large purchases and exclusion control | FR-008; FR-001, FR-002, FR-005–FR-007 integration | M3 | Not started | — |
@@ -624,6 +624,8 @@ Initialize every AC in §5 and §6 as Not run. During implementation add or upda
 | AC-001.2, AC-004.1–AC-004.2, AC-007.1–AC-007.2, AC-102.1 | Not run | M1 | Partial domain evidence: exactAmountValidation, creditAllocationAndPeriodFiltering, budgetThresholdsAndRemaining, establishedBudgetHistorySurvivesEarlierEdit, calendarDayMatchesLocalDate all passed. Entry, credit links, calculated views and full end-to-end criteria remain outstanding. | Dec. 30, 2026 |
 | AC-103.1, AC-106.1 | Not run | M1 | Partial persistence evidence: versionedStoreRoundTrip and persistedLedgerReopens passed. Integrated edits, failures, restart, install and complete seed validation remain outstanding. | Dec. 30, 2026 |
 | AC-104.1, AC-105.1 | Not run | M1 | Partial simulator UI evidence: launchAndNavigateTabs passed across four tab shells and the empty Transactions state. Remaining entry, interactive features, appearance and accessibility checks await implementation. | Dec. 30, 2026 |
+| AC-001.1–AC-001.3 | Not run | M1 | M1.3 partial evidence: launchNavigateAndManageTransactions verifies quick-add, missing-name feedback, Save & Add Another, two distinct visible purchases, and category selection; transactionEntryEditAndFilter verifies exact cents, notes, historical dates and invalid input. Credit selection, remaining future fields and integrated summary refresh remain for M1.4–M5. | Dec. 30, 2026 |
+| AC-002.1–AC-002.2, AC-007.3 | Not run | M1 | M1.3 partial evidence: launchNavigateAndManageTransactions verifies name search, combined category/date filter, clearing filters, edited amount, cancel deletion and confirmed deletion. transactionEntryEditAndFilter verifies stable identity, amount/date/category edit, recalculation and filtered results; deletingPurchaseRetainsLinkedCreditAllocation verifies link detachment and retained credit allocation (D-023). Integrated summary views and later filters/credit workflows remain. | Dec. 30, 2026 |
 
 ### 11.2 Session handoffs
 
@@ -634,8 +636,11 @@ Use the following concise record after every material implementation session. Re
 | PRD v2.0 baseline / Dec. 30, 2026 | M1 | PRD authored; no implementation or tests executed | All P0 milestones not started; implementation ADRs pending technical confirmation | Initialize native iOS project and confirm M1 approach; implement and validate M1 |
 | M1 foundation / Dec. 30, 2026 | M1 | Created ExpenseTrackerIOS.xcodeproj with SwiftUI, SwiftData versioned local schema, app/unit/UI targets, integer-cent financial logic and four-tab shell. Xcode MCP BuildProject and RunAllTests succeeded: 8/8 tests pass on iPhone 18 Pro Max simulator (iOS 27.3). Working tree; see partial evidence above. | M1.1–M1.2 foundation complete for initial scope; M1 gate pending. Transaction forms, search/filter/edit/delete, link handling, budget UI and integration remain. Physical device signing/installation unverified. | M1.3 entry and transaction management, then M1.4 credit/budget workflows, followed by M1.5 integration gate. |
 | Tab label refinement / Dec. 30, 2026 | M1 | D-025: Big Buys tab label; Xcode MCP RunAllTests 8/8 passed on iPhone 18 Pro Max (iOS 27.3), including updated launchAndNavigateTabs. | M1 gate pending. | Commit foundation and proceed to M1.3. |
+| M1.3 transaction management / Dec. 30, 2026 | M1 | Foundation committed and pushed as f4c3f26. FR-001 and base FR-002 implemented: quick-add, validated purchase entry with Save & Add Another, optional notes/date/category, searchable reverse-date ledger, date/category filters, editing and confirmed deletion. D-023 credit retention implemented at mutation layer. Xcode MCP RunAllTests: 10/10 passed on iPhone 18 Pro Max (iOS 27.3), 9 behavioral/storage and 1 end-to-end UI test. | FR-001/FR-002 remain In progress pending integrated summary updates and future milestone fields/filters. Credit entry/link selection, budget UI, full durability/failure, offline and adaptive checks remain. | M1.4 credit recording/allocation and monthly budgets; M1.5 integration gate. |
 
 M1 foundation reproduction: open `ExpenseTrackerIOS.xcodeproj`; select the ExpenseTrackerIOS scheme and iPhone 18 Pro Max simulator. Run `xcodebuild -project ExpenseTrackerIOS.xcodeproj -scheme ExpenseTrackerIOS -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max,OS=27.3' test` or Xcode MCP RunAllTests. Eight tests passed, seven domain/storage and one UI navigation. Xcode MCP summary: `/var/folders/v2/psr9byq53xngkkpp35zy6ldm0000gn/T/ActionArtifacts/default/RunAllTests/BE77D41F-4D4C-4F5D-A345-B538453D2EDD.txt`. No full acceptance criteria claimed yet.
+
+M1.3 reproduction: same Xcode scheme and simulator command as above. Xcode MCP RunAllTests summary: `/var/folders/v2/psr9byq53xngkkpp35zy6ldm0000gn/T/ActionArtifacts/default/RunAllTests/6FD422B5-0ABB-45A3-ADBD-749EC963E0D5.txt`. Initial automation relaunch and search-dismissal failures were corrected; delete confirmation changed to a standard alert after simulator validation exposed the swipe dialog issue. Final run passed all 10 tests.
 
 Additional handoff fields when applicable:
 
