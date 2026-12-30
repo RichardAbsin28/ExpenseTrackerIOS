@@ -1,9 +1,9 @@
 # Personal Expense Tracker — Product Requirements Document
 
-**Version 2.0 | Native iOS MVP | December 30, 2026**  
+**Version 2.2 | Native iOS MVP | December 30, 2026**<br>
 **Product owner:** Richard Absin  
-**Implementation status:** Not started  
-**Current milestone:** M1 (ready to begin)
+**Implementation status:** In progress<br>
+**Current milestone:** M1 (in progress)
 
 ## 1. Product vision and tenets
 
@@ -102,21 +102,21 @@ Rank within each tier expresses product importance, not implementation order. Mi
 |---|---|---|---|---|---|
 | P0 / 1 | FR-005 | Overview, spending breakdown and drill-down | M3 | Not started | — |
 | P0 / 2 | FR-006 | Historical trends and filters | M3 | Not started | — |
-| P0 / 3 | FR-001 | Individual expense entry and category taxonomy | M1 | Not started | — |
-| P0 / 4 | FR-004 | Monthly budget and history | M1 | Not started | — |
-| P0 / 5 | FR-007 | Credits and reimbursements | M1 | Not started | — |
+| P0 / 3 | FR-001 | Individual expense entry and category taxonomy | M1 | In progress | FinancialModel.swift, LedgerSchema.swift |
+| P0 / 4 | FR-004 | Monthly budget and history | M1 | In progress | FinancialModel.swift, LedgerSchema.swift |
+| P0 / 5 | FR-007 | Credits and reimbursements | M1 | In progress | FinancialModel.swift, LedgerSchema.swift |
 | P0 / 6 | FR-002 | Ledger search, filters, editing and deletion | M1–M5 | Not started | — |
 | P0 / 7 | FR-003 | On-device category suggestions | M2 | Not started | — |
 | P0 / 8 | FR-008 | Large purchases, budget exclusions and combined spending | M4 | Not started | — |
 | P0 / 9 | FR-010 | Event labels and event analytics | M5 | Not started | — |
 | P0 / 10 | FR-009 | Monthly recurring expense confirmation | M6 | Not started | — |
 | P0 / 11 | FR-011 | CSV export | M7 | Not started | — |
-| P0 / 12 | NFR-001 | Native, offline, local-only operation | M1–M7 | Not started | — |
-| P0 / 13 | NFR-002 | Financial calculation consistency and precision | M1–M7 | Not started | — |
-| P0 / 14 | NFR-003 | Durable and consistent data | M1–M7 | Not started | — |
-| P0 / 15 | NFR-004 | Native-feeling, adaptive interface | M1–M7 | Not started | — |
-| P0 / 16 | NFR-005 | Responsiveness and usable empty/error states | M1–M7 | Not started | — |
-| P0 / 17 | NFR-006 | Small, personal release scope and clean initial ledger | M1–M7 | Not started | — |
+| P0 / 12 | NFR-001 | Native, offline, local-only operation | M1–M7 | In progress | M1 foundation underway |
+| P0 / 13 | NFR-002 | Financial calculation consistency and precision | M1–M7 | In progress | M1 foundation underway |
+| P0 / 14 | NFR-003 | Durable and consistent data | M1–M7 | In progress | M1 foundation underway |
+| P0 / 15 | NFR-004 | Native-feeling, adaptive interface | M1–M7 | In progress | M1 foundation underway |
+| P0 / 16 | NFR-005 | Responsiveness and usable empty/error states | M1–M7 | In progress | M1 foundation underway |
+| P0 / 17 | NFR-006 | Small, personal release scope and clean initial ledger | M1–M7 | In progress | M1 foundation underway |
 | P1 / 1 | FR-012 | Statement image import and review | Future | Deferred | — |
 | P1 / 2 | FR-013 | Potential duplicate detection for imports | Future | Deferred | — |
 | P1 / 3 | FR-014 | Optional gross-minus-reimbursement entry shortcut | Future | Deferred | — |
@@ -154,7 +154,7 @@ Use these six initial categories, matching the original workbook exactly: **Rent
 
 **Traces:** PT-005, US-002, INV-001, INV-007. Integrates FR-008 and FR-010.
 
-The Expenses tab shows a reverse-chronological searchable ledger with name, date, amount, category, event if assigned, and large-purchase or budget-exclusion indication when applicable. Clearly distinguish credit amounts. Support text search by transaction name and combinable date range, category, event and large-purchase filters. Tapping a row opens editable details. Confirm deletion; changes must update all affected calculations immediately. An empty ledger offers a clear add-expense action.
+The Transactions tab shows a reverse-chronological searchable ledger with name, date, amount, category, event if assigned, and large-purchase or budget-exclusion indication when applicable. Clearly distinguish credit amounts. Support text search by transaction name and combinable date range, category, event and large-purchase filters. Tapping a row opens editable details. Confirm deletion; changes must update all affected calculations immediately. An empty ledger offers a clear Add Transaction action.
 
 - **AC-002.1:** Search returns matching names; combining available filters produces exactly the relevant ledger records. Clearing filters restores the full list. Event and large-purchase filters become available at M5 and M4 respectively.
 - **AC-002.2:** Editing a transaction amount, date or category updates the affected summaries and periods; deleting it removes its financial effect. Canceling deletion leaves it intact. Links and derived metadata remain consistent.
@@ -180,7 +180,7 @@ User-confirmed history has precedence over bundled rules. The user may always ov
 
 **Traces:** PT-003, US-003, INV-002, INV-003, INV-004.
 
-Each calendar month has one overall USD budget. On initial use, the user sets a positive amount; there is no historical workbook amount prefilled. The next month defaults to the preceding effective budget, and any month can be overridden independently. Preserve effective historical budgets. Do not carry unused money forward. No category budgets. The budget always reflects the budget-counted net spend from INV-003.
+Each calendar month has one overall USD budget. On initial use, the user sets a positive amount; there is no historical workbook amount prefilled. The next month defaults to the preceding effective budget, and any month can be overridden independently. Preserve effective historical budgets. Changing an earlier budget does not change later established budgets. Do not carry unused money forward. No category budgets. The budget always reflects the budget-counted net spend from INV-003.
 
 Display remaining balance, including a negative balance, exact utilization percentage and a bounded progress bar. Green below 80%, amber from 80% through 100%, red over 100%. Use bold red balance and a red-tinted alert/card when over budget. If no budget is configured, offer Set Budget and omit the percentage until a positive budget exists.
 
@@ -231,11 +231,11 @@ Tapping a bar opens corresponding period transactions and analytics. Represent e
 
 A purchase is an outgoing amount; a refund, card benefit or reimbursement is an incoming offset. Record the original purchase and separately recorded credits when gross amounts are known. The user may also record an already-net expense when that is the amount they intend to track. Credit card bill payments are transfers outside expense totals.
 
-Separate credit entry uses the Credits category and a positive amount input with negative ledger effect. Allow optional association to an original purchase or an offset category. Credits reduce net spending in the chosen category. Unallocated credits still reduce overall net spend and are shown separately in summaries; the user may allocate them later. Linked credits inherit budget treatment and event association by default; the event can be changed. Use the credit's own recorded date for financial period attribution (provisional D-015). Apply its offset category even when it falls in another period. If a purchase is already entered as net, a separate offset for the same reimbursement must not be applied twice. The app cannot automatically infer an unrecorded reimbursement.
+Separate credit entry uses the Credits category and a positive amount input with negative ledger effect. Allow optional association to an original purchase or an offset category. Credits reduce net spending in the chosen category. Unallocated credits still reduce overall net spend and are shown separately in summaries; the user may allocate them later. Linked credits inherit budget treatment and event association by default; the event can be changed. Use the credit's own recorded date for financial period attribution (approved D-015). Apply its offset category even when it falls in another period. If a purchase is already entered as net, a separate offset for the same reimbursement must not be applied twice. The app cannot automatically infer an unrecorded reimbursement.
 
 - **AC-007.1:** A $200 Shopping purchase plus $75 associated credit results in $125 net Shopping spend and $125 budget consumption; a $120 dinner plus $80 reimbursement results in $40 net Food spend. Credit rows remain visible with negative effect.
 - **AC-007.2:** An unallocated credit lowers overall net spending and is clearly displayed; allocating it later changes the category breakdown without changing aggregate net spend. A credit entered in a later month follows D-015 consistently. Bill payments are never counted as credits.
-- **AC-007.3:** A credit linked to a budget-excluded purchase is excluded from budget-counted net by default and included in all-spending net. An already-net purchase without a separate credit contributes its entered amount once. Edits and deletion recalculate safely without dangling associations or duplicated offset effects.
+- **AC-007.3:** A credit linked to a budget-excluded purchase is excluded from budget-counted net by default and included in all-spending net. An already-net purchase without a separate credit contributes its entered amount once. Edits and deletion recalculate safely without dangling associations or duplicated offset effects. Deleting a purchase retains its linked credits and category allocation, clears the link, and explains this effect in the deletion confirmation.
 
 ### FR-008 — Large purchases, exceptions and combined spending (P0)
 
@@ -245,7 +245,7 @@ A purchase with original gross amount greater than $500 is large unless exempt. 
 
 Use a subtle large-purchase indicator on relevant expenses. Large purchases count toward the monthly budget by default. The add/edit flow can explicitly exclude an exceptional large purchase from budget calculations. Excluded transactions remain in the ledger and combined spending analytics. Exemption and budget inclusion are separate attributes.
 
-Provide an **Include excluded expenses** toggle on spending analytics, including category and event views. Default off for budget-oriented analytics; toggling affects displayed spending analytics, never stored inclusion choices or the budget hero. The Large Purchases tab lists nonexempt purchases above threshold, shows month/category insights, identifies budget-excluded ones and provides a separate combined all-spending view. Navigate to transaction details to change inclusion. Count each purchase/credit once; included large purchases are already part of budget-counted spending.
+Provide an **Include excluded expenses** toggle on spending analytics, including category and event views. Default off for budget-oriented analytics; toggling affects displayed spending analytics, never stored inclusion choices or the budget hero. The Big Buys tab lists nonexempt purchases above threshold, shows month/category insights, identifies budget-excluded ones and provides a separate combined all-spending view. Navigate to transaction details to change inclusion. Count each purchase/credit once; included large purchases are already part of budget-counted spending.
 
 - **AC-008.1:** $500 is not large; $550 is large even with a $75 credit; qualifying rent is exempt and an explicitly exempt recurring item is not large. A $650 discretionary shopping expense remains budget-included by default.
 - **AC-008.2:** Exclude a $6,000 ring purchase. It remains visible in the ledger, large-purchases view and all-spending total, while budget-counted spend excludes it. Re-enable inclusion and verify the amount is counted exactly once, including its linked credit treatment.
@@ -264,7 +264,7 @@ Provide local monthly recurring templates with name, category, suggested most-re
 
 **Traces:** PT-001, US-004, US-006, INV-001, INV-003.
 
-Associate zero or one event with an expense, across any ordinary categories and months. Create an event directly from expense entry; select, clear or change an existing event. Provide event detail from Expenses/event filter, displaying inferred earliest-to-latest transaction date, net spending, breakdown using core categories and all related transactions. Event totals overlap monthly totals intentionally. An expense continues to participate in its original month's budget according to its inclusion state. Use the FR-008 toggle for event analytics while keeping the full event ledger accessible. If an event has no remaining transactions, show an informative empty view, without invented dates.
+Associate zero or one event with an expense, across any ordinary categories and months. Create an event directly from expense entry; select, clear or change an existing event. Provide event detail from Transactions/event filter, displaying inferred earliest-to-latest transaction date, net spending, breakdown using core categories and all related transactions. Event totals overlap monthly totals intentionally. An expense continues to participate in its original month's budget according to its inclusion state. Use the FR-008 toggle for event analytics while keeping the full event ledger accessible. If an event has no remaining transactions, show an informative empty view, without invented dates.
 
 - **AC-010.1:** Create Italy Trip in entry; assign several expenses across dates and categories, change or remove an assignment, and verify that each expense has zero or one event. The event filter finds precisely its linked transactions.
 - **AC-010.2:** For a trip spanning two months, event net spending, category totals and date range reconcile with its ledger and credit associations. Individual month budgets still account for those entries and excluded entries follow FR-008's analytics control. Removing the last expense shows an empty event state.
@@ -356,7 +356,7 @@ Persist transactions, monthly budgets, events, recurring templates and occurrenc
 
 **Traces:** PT-001, PT-002, ADR-001.
 
-Use four main tabs (Overview, Trends, Expenses, Large Purchases) and a prominent quick-add action from the main screens. Draw inspiration from Apple Health's readability, colorful charts and rounded cards while delivering a distinct expense-tracking UI with native iOS interaction conventions. Cards adapt to their content, with readable text, consistent category colors and sufficient contrast. Support system light and dark appearance. Use labels, amounts and status text so color is not the only signal. Accommodate small iPhones and Dynamic Type where applicable; keep charts and data controls accessible.
+Use four main tabs (Overview, Trends, Transactions, Big Buys) and a prominent quick-add action from the main screens. Draw inspiration from Apple Health's readability, colorful charts and rounded cards while delivering a distinct expense-tracking UI with native iOS interaction conventions. Cards adapt to their content, with readable text, consistent category colors and sufficient contrast. Support system light and dark appearance. Use labels, amounts and status text so color is not the only signal. Accommodate small iPhones and Dynamic Type where applicable; keep charts and data controls accessible.
 
 - **AC-104.1:** Inspect all four tabs, entry, details and key charts in light and dark appearance and at a representative larger text size. Primary actions and financial values remain visible/readable without clipping or overlapped cards. Verify budget status and chart categories are identifiable without relying solely on color.
 
@@ -413,12 +413,17 @@ Approved = directly established by the owner in discovery or subsequent explicit
 | D-012 | Approved direction | P0 focuses on manual entry; statement scanning was an early P0/P1 candidate and is now deferred to P1 along with duplicate warnings, optional reimbursement shortcut and daily analytics. | FR-012, FR-013, FR-014, FR-016 |
 | D-013 | Approved | CSV ledger export for P0. A polished PDF showing graphs and insights is P1. Supersedes the earlier suggestion of PDF as a possible P0. | FR-011, FR-015 |
 | D-014 | Approved | Four tabs, Overview order in FR-005, Apple Health-inspired colorful rounded cards, appropriately sized contents, light/dark, category modals, weekly/monthly filters, YTD and custom month range. Budget states green/amber/red. Weeks begin Sunday. | FR-004, FR-005, FR-006, NFR-004, INV-004 |
-| D-015 | Proposed (v1.0; reversible) | Attribute refunds to their recorded credit date even if the purchase occurred in a prior month; allocate to the related category. Linked credits default to linked budget/event treatment. Confirm owner preference if cross-month reporting becomes material. | FR-007, AC-007.2, AC-007.3, INV-005 |
+| D-015 | Approved (v2.1, owner Dec. 30, 2026) | Attribute refunds to their recorded credit date even if the purchase occurred in a prior month; allocate to the related category. Linked credits default to linked budget/event treatment. | FR-007, AC-007.2, AC-007.3, INV-005 |
 | D-016 | Proposed (v1.0; reversible) | Break equal merchant category history counts with the most recent confirmed category; leave unknown category unselected. | FR-003, AC-003.2 |
-| D-017 | Proposed (v1.0; reversible) | Represent separately recorded credits as Credits ledger rows with optional offset category or link; support already-net manual entry. Unallocated credits reduce overall net spending. Supports D-004 without requiring the P1 shorthand. | FR-007, AC-007.1, AC-007.2 |
+| D-017 | Approved (v2.1, owner Dec. 30, 2026) | Represent separately recorded credits as Credits ledger rows with optional offset category or link; support already-net manual entry. Unallocated credits reduce overall net spending. Supports D-004 without requiring the P1 shorthand. | FR-007, AC-007.1, AC-007.2 |
 | D-018 | Proposed (v1.0; reversible) | Donut slices represent positive net category amounts; show negative and unallocated credits alongside the chart because the chart cannot depict them as conventional slices. Label the denominator. | FR-005, AC-005.3, INV-003 |
 | D-019 | Proposed (v1.0; reversible) | Recurring reminders use an in-app monthly confirmation queue with individual/batch confirmation and ability to skip. No separate OS notification dependency for MVP. | FR-009, AC-009.1, AC-009.2 |
 | D-020 | Proposed (v2.0 clarification; reversible) | Apply large threshold to recorded amount if user intentionally enters only net and original gross is unavailable. If gross is known, always use it per D-006. | FR-008, AC-008.1, INV-006 |
+| D-021 | Approved (owner Dec. 30, 2026) | Name the ledger Transactions and the generic entry action Add Transaction; show purchases as positive and credits/refunds as negative amounts. | FR-002, FR-007, NFR-004 |
+| D-022 | Approved (owner Dec. 30, 2026) | Preserve later established budgets when earlier months are edited. | FR-004, AC-004.2, INV-004 |
+| D-023 | Approved (owner Dec. 30, 2026) | On purchase deletion, retain associated credits and allocation, clear links, and explain this in confirmation. | FR-002, FR-007, AC-007.3, INV-007 |
+| D-024 | Approved direction (owner Dec. 30, 2026) | Target recent iOS versions; owner uses iPhone 18 Pro Max on iOS 27.2.1. Initial minimum iOS 27.0 selected for compatibility. | NFR-001, ADR-001 |
+| D-025 | Approved direction (owner Dec. 30, 2026) | Shorten the Large Purchases tab label to Big Buys for compact navigation. The screen title remains Large Purchases. | FR-008, NFR-004 |
 
 D-012 is the recorded product direction for P0 sequencing, informed by the owner's willingness to defer scanning complexity and subsequent agreement with the drafted PRD. Review these deferred designs when P1 starts.
 
@@ -428,7 +433,7 @@ Each record gives the context, approach, alternatives, rationale, trade-offs and
 
 #### ADR-001 — Native iPhone application and presentation
 
-**Status:** Approved product direction (D-007, D-014); SwiftUI preferred, technical confirmation pending M1.
+**Status:** Approved product direction (D-007, D-014); SwiftUI selected for iPhone, minimum iOS 27.0; Xcode MCP build-for-testing passed on iPhone 18 Pro Max simulator (iOS 27.3).
 
 - **Context:** Personal expense capture on iPhone, native interaction, local use, and rich charts.
 - **Selected approach:** Native iOS app, preferably SwiftUI with native charting and system components where suitable.
@@ -439,7 +444,7 @@ Each record gives the context, approach, alternatives, rationale, trade-offs and
 
 #### ADR-002 — Durable local persistence
 
-**Status:** Approved local-only direction (D-008); storage technology Proposed until M1.
+**Status:** Approved local-only direction (D-008); SwiftData selected with an initial versioned schema; empty in-memory store and on-disk reopen tests passed. Integrated save/edit/delete and migration validation remain within M1 and later gates.
 
 - **Context:** Durable transactions and related records without accounts, server storage or cloud sync.
 - **Selected approach:** A native, migration-capable durable local database, preferably SwiftData if compatible with the chosen deployment target. Use atomic writes for transaction creation and recurring confirmation.
@@ -452,7 +457,7 @@ Logical data requirements (not mandatory implementation class names): a transact
 
 #### ADR-003 — Centralized financial aggregation
 
-**Status:** Proposed implementation approach; financial contract approved through D-003, D-004, D-006 and D-014.
+**Status:** Shared calculation model using integer cents selected for M1; financial contract approved through D-003, D-004, D-006 and D-014.
 
 - **Context:** Multiple charts, ledger filters, budget summaries, recurring confirmation and exports must agree, including across time windows and exclusions.
 - **Selected approach:** One shared calculation/query model, using exact cents or equivalent decimal values and consistent day/week/month range construction. Keep financial computation testable independently of the UI.
@@ -480,7 +485,7 @@ Sequence follows dependency order, not priority rank. M1 is the first independen
 
 | ID | Objective | Requirements | Dependencies | Status | Gate/evidence |
 |---|---|---|---|---|---|
-| M1 | Local ledger, net spending and monthly budgets | FR-001, FR-002 (base), FR-004, FR-007; NFR-001–NFR-006 (base) | None | Not started | — |
+| M1 | Local ledger, net spending and monthly budgets | FR-001, FR-002 (base), FR-004, FR-007; NFR-001–NFR-006 (base) | None | In progress | M1.1–M1.2 foundation builds; 8/8 simulator tests pass, see §11 |
 | M2 | Fast and useful expense entry | FR-003; FR-001 and FR-002 regression | M1 | Not started | — |
 | M3 | Spending overview and trends | FR-005, FR-006 (core and auxiliary metrics); NFR-002, NFR-004 | M1, M2 | Not started | — |
 | M4 | Large purchases and exclusion control | FR-008; FR-001, FR-002, FR-005–FR-007 integration | M3 | Not started | — |
@@ -530,7 +535,7 @@ Sequence follows dependency order, not priority rank. M1 is the first independen
 
 **Automated behavioral tests:** $500 versus $550 boundary, $550 with $75 credit, eligible rent exemption, explicit non-rent exemption, default inclusion, excluded $6,000 with linked credits, toggle immutability, combined-spend no double counting. Validate AC-008.1–AC-008.3, AC-007.3 and previously outstanding exclusion portions of AC-001.1, AC-002.1–AC-002.2, AC-005 and AC-006.
 
-**Integration validation:** Create and edit a large shopping purchase and exceptional ring purchase through normal entry. Switch inclusion and analytic display toggle while viewing both Overview and Trends, and verify the budget hero, category modal, ledger filter and Large Purchases tab reconcile.
+**Integration validation:** Create and edit a large shopping purchase and exceptional ring purchase through normal entry. Switch inclusion and analytic display toggle while viewing both Overview and Trends, and verify the budget hero, category modal, ledger filter and Big Buys tab reconcile.
 
 **Practical user scenario:** Compare a month with a ring purchase and normal discretionary spending; omit the ring from budget, see it in total spending, and reinclude it when exploring overall trends.
 
@@ -616,6 +621,9 @@ Initialize every AC in §5 and §6 as Not run. During implementation add or upda
 | AC ID(s) | Status | Milestone | Evidence reference | Last verified |
 |---|---|---|---|---|
 | — | Not run | — | No implementation exists at PRD v2.0 baseline | — |
+| AC-001.2, AC-004.1–AC-004.2, AC-007.1–AC-007.2, AC-102.1 | Not run | M1 | Partial domain evidence: exactAmountValidation, creditAllocationAndPeriodFiltering, budgetThresholdsAndRemaining, establishedBudgetHistorySurvivesEarlierEdit, calendarDayMatchesLocalDate all passed. Entry, credit links, calculated views and full end-to-end criteria remain outstanding. | Dec. 30, 2026 |
+| AC-103.1, AC-106.1 | Not run | M1 | Partial persistence evidence: versionedStoreRoundTrip and persistedLedgerReopens passed. Integrated edits, failures, restart, install and complete seed validation remain outstanding. | Dec. 30, 2026 |
+| AC-104.1, AC-105.1 | Not run | M1 | Partial simulator UI evidence: launchAndNavigateTabs passed across four tab shells and the empty Transactions state. Remaining entry, interactive features, appearance and accessibility checks await implementation. | Dec. 30, 2026 |
 
 ### 11.2 Session handoffs
 
@@ -624,6 +632,10 @@ Use the following concise record after every material implementation session. Re
 | Session/date | Milestone | Completed/verified IDs and evidence | In progress / blockers | Next action |
 |---|---|---|---|---|
 | PRD v2.0 baseline / Dec. 30, 2026 | M1 | PRD authored; no implementation or tests executed | All P0 milestones not started; implementation ADRs pending technical confirmation | Initialize native iOS project and confirm M1 approach; implement and validate M1 |
+| M1 foundation / Dec. 30, 2026 | M1 | Created ExpenseTrackerIOS.xcodeproj with SwiftUI, SwiftData versioned local schema, app/unit/UI targets, integer-cent financial logic and four-tab shell. Xcode MCP BuildProject and RunAllTests succeeded: 8/8 tests pass on iPhone 18 Pro Max simulator (iOS 27.3). Working tree; see partial evidence above. | M1.1–M1.2 foundation complete for initial scope; M1 gate pending. Transaction forms, search/filter/edit/delete, link handling, budget UI and integration remain. Physical device signing/installation unverified. | M1.3 entry and transaction management, then M1.4 credit/budget workflows, followed by M1.5 integration gate. |
+| Tab label refinement / Dec. 30, 2026 | M1 | D-025: Big Buys tab label; Xcode MCP RunAllTests 8/8 passed on iPhone 18 Pro Max (iOS 27.3), including updated launchAndNavigateTabs. | M1 gate pending. | Commit foundation and proceed to M1.3. |
+
+M1 foundation reproduction: open `ExpenseTrackerIOS.xcodeproj`; select the ExpenseTrackerIOS scheme and iPhone 18 Pro Max simulator. Run `xcodebuild -project ExpenseTrackerIOS.xcodeproj -scheme ExpenseTrackerIOS -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max,OS=27.3' test` or Xcode MCP RunAllTests. Eight tests passed, seven domain/storage and one UI navigation. Xcode MCP summary: `/var/folders/v2/psr9byq53xngkkpp35zy6ldm0000gn/T/ActionArtifacts/default/RunAllTests/BE77D41F-4D4C-4F5D-A345-B538453D2EDD.txt`. No full acceptance criteria claimed yet.
 
 Additional handoff fields when applicable:
 
@@ -643,10 +655,12 @@ Use append-only entries for specification changes. Include previous and new outc
 | Discovery / Dec. 30, 2026 | CSV selected for P0; visual PDF deferred. Statement import/duplicate detection moved to follow-up scope. | FR-011–FR-015 | D-012, D-013 / approved direction | M7 CSV; remaining items deferred. |
 | v1.0 / Dec. 30, 2026 | Consolidated product discovery, feature priorities and financial behavior into initial implementation plan. | All original product contracts | D-001–D-019; proposed assumptions distinguished in v2.0 | Initial scope baseline. |
 | v2.0 / Dec. 30, 2026 | Introduced stable IDs, traceability, ranked priorities, invariants, ADRs, milestone gates, status/evidence tracking and pushback process. Retained agreed functional scope. Clarified status of assumptions. Gross unavailable fallback proposed explicitly; longer-term restore/sync listed as an uncommitted P2 candidate. | All baseline IDs; FR-017; D-020 | Owner requested traceability; D-020 and FR-017 not committed changes | Refer to IDs in all future implementation work. No progress is asserted. |
+| v2.1 / Dec. 30, 2026 | Confirmed credit date and ledger representation; Transactions naming, retained budget history, credit retention on purchase deletion, recent iOS target. | D-015, D-017, D-021–D-024; FR-002, FR-004, FR-007, NFR-004 | Owner approval in implementation conversation | M1 contracts clarified; add regression coverage. |
+| v2.2 / Dec. 30, 2026 | Shortened the Large Purchases tab label to Big Buys. | D-025, FR-008, NFR-004 | Owner requested a compact label | Update tab and navigation test. |
 
 ### 11.4 Release scope and completion
 
-MVP completion occurs when M1–M7 have passed technical gates for every agreed P0 FR/NFR and their acceptance criteria, and the owner accepts the integrated result. Open material issues must be addressed or explicitly resolved by a recorded approved scope/acceptance change. The implementation handoff must list all remaining P1/P2 contracts, open assumptions, and any test cases that could not be executed. No implementation or release is claimed at this baseline.
+MVP completion occurs when M1–M7 have passed technical gates for every agreed P0 FR/NFR and their acceptance criteria, and the owner accepts the integrated result. Open material issues must be addressed or explicitly resolved by a recorded approved scope/acceptance change. The implementation handoff must list all remaining P1/P2 contracts, open assumptions, and any test cases that could not be executed. See the current milestone and evidence registers for implementation and release status.
 
 ## 12. Reference materials
 
