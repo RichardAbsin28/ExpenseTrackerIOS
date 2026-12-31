@@ -4,15 +4,32 @@ import XCUIAutomation
 
 @MainActor
 struct ExpenseTrackerIOSUITests {
-    private func launch() -> XCUIApplication {
+    private func launch(representativeYear: Bool = false) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-session", UUID().uuidString]
-        app.launch()
+        if representativeYear { app.launchArguments.append("--ui-test-year") }
+        try relaunch(app)
         return app
     }
 
+    private func relaunch(_ app: XCUIApplication) throws {
+        if app.state != .notRunning {
+            app.terminate()
+            try #require(app.wait(for: .notRunning, timeout: 10))
+            // Give the simulator's automation session time to finish disconnecting.
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        app.launch()
+        if !app.wait(for: .runningForeground, timeout: 10) {
+            // The simulator can report a stale state immediately after relaunch.
+            Thread.sleep(forTimeInterval: 1.5)
+            app.launch()
+        }
+        try #require(app.wait(for: .runningForeground, timeout: 10))
+    }
+
     @Test func launchNavigateAndManageTransactions() throws {
-        let app = launch()
+        let app = try launch()
         #expect(app.navigationBars["Overview"].waitForExistence(timeout: 10))
         #expect(!app.staticTexts["budgetUtilization"].exists)
         try setBudget(in: app, amount: "5300")
@@ -57,7 +74,7 @@ struct ExpenseTrackerIOSUITests {
         app.buttons["transactionFilters"].tap()
         app.buttons["filterCategory"].tap()
         app.buttons["Food"].tap()
-        app.switches["filterDateRange"].tap()
+        try enableDateRange(in: app)
         app.buttons["Apply"].tap()
         #expect(coffee.waitForExistence(timeout: 5))
         #expect(!shirt.exists)
@@ -137,15 +154,164 @@ struct ExpenseTrackerIOSUITests {
         #expect(app.staticTexts["budgetAmount"].label.contains("5,300.00"))
         app.buttons["previousMonth"].tap()
 
-        app.terminate()
-        try #require(app.wait(for: .notRunning, timeout: 10))
-        app.launch()
-        try #require(app.wait(for: .runningForeground, timeout: 10))
+        try relaunch(app)
         try #require(app.staticTexts["budgetRemaining"].waitForExistence(timeout: 10))
         #expect(app.staticTexts["budgetRemaining"].label.contains("4,900.00"))
         #expect(app.staticTexts["budgetNetSpending"].label.contains("100.00"))
         app.buttons["nextMonth"].tap()
         #expect(app.staticTexts["budgetAmount"].label.contains("5,300.00"))
+    }
+
+    @Test func representativeYearBudgetAndBackdating() throws {
+        let app = try launch(representativeYear: true)
+        let remaining = app.staticTexts["budgetRemaining"]
+        try #require(remaining.waitForExistence(timeout: 10))
+        #expect(remaining.label.contains("340.00"))
+        #expect(remaining.label.contains("-") || remaining.label.contains("−"))
+        let status = app.descendants(matching: .any).matching(identifier: "budgetStatus").firstMatch
+        #expect(status.label.contains("Over budget"))
+        #expect(app.staticTexts["budgetNetSpending"].label.contains("5,640.00"))
+
+        app.tabBars.buttons["Transactions"].tap()
+        let search = app.searchFields.firstMatch
+        try #require(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Integration purchase")
+        let record = app.buttons["transaction-Integration purchase"]
+        try #require(record.waitForExistence(timeout: 5))
+        record.tap()
+        let amount = app.textFields["transactionAmount"]
+        try #require(amount.waitForExistence(timeout: 5))
+        amount.tap()
+        if let previous = amount.value as? String {
+            amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count))
+        }
+        amount.typeText("3640")
+        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        app.buttons["saveTransaction"].tap()
+        try #require(record.waitForExistence(timeout: 5))
+        #expect(record.label.contains("3,640.00"))
+        if app.buttons["Close"].exists { app.buttons["Close"].tap() }
+        app.tabBars.buttons["Overview"].tap()
+        try #require(remaining.waitForExistence(timeout: 5))
+        #expect(remaining.label.contains("1,660.00"))
+        #expect(status.label.contains("On track"))
+
+        app.tabBars.buttons["Transactions"].tap()
+        try #require(record.waitForExistence(timeout: 5))
+        record.tap()
+        let datePicker = app.descendants(matching: .any).matching(identifier: "transactionDate").firstMatch
+        try #require(datePicker.waitForExistence(timeout: 5))
+        datePicker.tap()
+        let previousMonth = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Previous Month")).firstMatch
+        try #require(previousMonth.waitForExistence(timeout: 5))
+        previousMonth.tap()
+        let calendar = Calendar(identifier: .gregorian)
+        let currentMonth = try #require(calendar.dateInterval(of: .month, for: .now)?.start)
+        let historicalDate = try #require(calendar.date(byAdding: .month, value: -1, to: currentMonth))
+        let dateLabel = historicalDate.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        let historicalDay = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", dateLabel)).firstMatch
+        try #require(historicalDay.waitForExistence(timeout: 5))
+        historicalDay.tap()
+        if previousMonth.exists {
+            app.navigationBars["Edit Transaction"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        try #require(previousMonth.waitForNonExistence(timeout: 5))
+        app.buttons["saveTransaction"].tap()
+        try #require(app.navigationBars["Edit Transaction"].waitForNonExistence(timeout: 5))
+        app.tabBars.buttons["Overview"].tap()
+        try #require(remaining.waitForExistence(timeout: 5))
+        #expect(app.staticTexts["budgetNetSpending"].label.contains("0.00"))
+        #expect(remaining.label.contains("5,300.00"))
+    }
+
+    @Test func adaptiveNavigationAndEntry() throws {
+        let app = try launch(representativeYear: true)
+        let remaining = app.staticTexts["budgetRemaining"]
+        try #require(remaining.waitForExistence(timeout: 10))
+        #expect(remaining.isHittable)
+        #expect(remaining.label.contains("340.00"))
+        #expect(app.buttons["addTransaction"].isHittable)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Overview.png")
+
+        app.buttons["addTransaction"].tap()
+        try #require(app.navigationBars["Add Transaction"].waitForExistence(timeout: 5))
+        #expect(app.textFields["transactionName"].isHittable)
+        #expect(app.buttons["saveTransaction"].isHittable)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Entry.png")
+        fillTransaction(in: app, name: "Accessible purchase", amount: "1.25", category: "Food")
+        app.buttons["saveTransaction"].tap()
+        try #require(app.navigationBars["Add Transaction"].waitForNonExistence(timeout: 10))
+        try #require(remaining.waitForExistence(timeout: 5))
+        #expect(remaining.label.contains("341.25"))
+
+        app.tabBars.buttons["Transactions"].tap()
+        try #require(app.navigationBars["Transactions"].waitForExistence(timeout: 5))
+        app.buttons["transactionFilters"].tap()
+        app.buttons["filterCategory"].tap()
+        app.buttons["Food"].tap()
+        try enableDateRange(in: app)
+        app.buttons["Apply"].tap()
+        let purchase = app.buttons["transaction-Accessible purchase"]
+        try #require(purchase.waitForExistence(timeout: 5))
+        #expect(!app.buttons["transaction-Integration purchase"].exists)
+        #expect(!app.buttons["transaction-Fixture Food 1"].exists)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Transactions.png")
+        purchase.tap()
+        try #require(app.navigationBars["Edit Transaction"].waitForExistence(timeout: 5))
+        #expect(app.textFields["transactionName"].value as? String == "Accessible purchase")
+        #expect(app.buttons["saveTransaction"].isHittable)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Details.png")
+        app.buttons["Cancel"].tap()
+
+        app.tabBars.buttons["Trends"].tap()
+        try #require(app.navigationBars["Trends"].waitForExistence(timeout: 5))
+        #expect(app.buttons["addTransaction"].isHittable)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Trends.png")
+        app.tabBars.buttons["Big Buys"].tap()
+        try #require(app.navigationBars["Large Purchases"].waitForExistence(timeout: 5))
+        #expect(app.buttons["addTransaction"].isHittable)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Big-Buys.png")
+    }
+
+    @Test func failedSaveShowsFeedbackAndRetainsDraft() throws {
+        let app = try launch()
+        try #require(app.navigationBars["Overview"].waitForExistence(timeout: 5))
+        app.launchArguments.append("--ui-test-read-only")
+        try relaunch(app)
+        try #require(app.buttons["addTransaction"].waitForExistence(timeout: 10))
+
+        app.buttons["addTransaction"].tap()
+        fillAmountAndName(in: app, name: "Retry purchase", amount: "8.99")
+        app.buttons["saveTransaction"].tap()
+        #expect(app.staticTexts["Choose a category."].waitForExistence(timeout: 5))
+        app.buttons["transactionCategory"].tap()
+        app.buttons["Food"].tap()
+        app.buttons["saveTransaction"].tap()
+        try #require(app.staticTexts["Unable to save. Your inputs are still here. Try again."].waitForExistence(timeout: 5))
+        #expect(app.textFields["transactionName"].value as? String == "Retry purchase")
+        #expect(app.textFields["transactionAmount"].value as? String == "8.99")
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Failed-save.png")
+        app.buttons["Cancel"].tap()
+        app.tabBars.buttons["Transactions"].tap()
+        #expect(app.staticTexts["No Transactions"].waitForExistence(timeout: 5))
+
+        // The actual writable-store reopen and retry are verified by
+        // failedWritesRollbackAndRetryWithoutDuplicates.
+    }
+
+    private func enableDateRange(in app: XCUIApplication) throws {
+        let toggle = app.switches["filterDateRange"]
+        try #require(toggle.waitForExistence(timeout: 5))
+        if toggle.value as? String != "1" {
+            toggle.tap()
+            if toggle.value as? String != "1" {
+                toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            }
+        }
+        try #require(toggle.value as? String == "1")
+        let fromDate = app.descendants(matching: .any).matching(identifier: "filterFromDate").firstMatch
+        try #require(fromDate.waitForExistence(timeout: 5))
     }
 
     private func fillTransaction(in app: XCUIApplication, name: String, amount: String, category: String) {

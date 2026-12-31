@@ -17,7 +17,11 @@ struct TransactionEditor: View {
 
     init(transaction: LedgerTransaction? = nil) {
         self.transaction = transaction
-        _draft = State(initialValue: transaction.map(TransactionDraft.init(transaction:)) ?? TransactionDraft())
+        if let transaction {
+            _draft = State(initialValue: TransactionDraft(transaction: transaction))
+        } else {
+            _draft = State(initialValue: TransactionDraft())
+        }
     }
 
     var body: some View {

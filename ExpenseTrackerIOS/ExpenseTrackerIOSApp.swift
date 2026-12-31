@@ -9,7 +9,13 @@ struct ExpenseTrackerIOSApp: App {
         if let index = arguments.firstIndex(of: "--ui-test-session"),
            arguments.indices.contains(index + 1), let id = UUID(uuidString: arguments[index + 1]) {
             let url = FileManager.default.temporaryDirectory.appending(path: "LedgerUITest-\(id).store")
-            return try LedgerStore.makeContainer(storeURL: url)
+            let isNewStore = !FileManager.default.fileExists(atPath: url.path)
+            let readOnly = arguments.contains("--ui-test-read-only")
+            let container = try LedgerStore.makeContainer(storeURL: url, allowsSave: !readOnly)
+            if isNewStore, arguments.contains("--ui-test-year") {
+                try DebugLedgerFixture.seedRepresentativeYear(in: container)
+            }
+            return container
         }
         return try LedgerStore.makeContainer(inMemory: arguments.contains("--ui-test"))
 #else

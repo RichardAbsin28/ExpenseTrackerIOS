@@ -62,14 +62,15 @@ enum LedgerMigrationPlan: SchemaMigrationPlan {
 }
 
 enum LedgerStore {
-    static func makeContainer(inMemory: Bool = false, storeURL: URL? = nil) throws -> ModelContainer {
+    static func makeContainer(inMemory: Bool = false, storeURL: URL? = nil,
+                              allowsSave: Bool = true) throws -> ModelContainer {
         let schema = Schema(versionedSchema: LedgerSchemaV1.self)
         let configuration: ModelConfiguration
         if let storeURL {
-            configuration = ModelConfiguration(schema: schema, url: storeURL, cloudKitDatabase: .none)
+            configuration = ModelConfiguration(schema: schema, url: storeURL, allowsSave: allowsSave, cloudKitDatabase: .none)
         } else {
             configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory,
-                                               cloudKitDatabase: .none)
+                                               allowsSave: allowsSave, cloudKitDatabase: .none)
         }
         return try ModelContainer(for: schema, migrationPlan: LedgerMigrationPlan.self,
                                   configurations: [configuration])

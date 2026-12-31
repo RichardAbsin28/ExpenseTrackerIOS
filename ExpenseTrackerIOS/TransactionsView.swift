@@ -130,10 +130,14 @@ struct TransactionsView: View {
 }
 
 private struct TransactionRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let transaction: LedgerTransaction
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
             VStack(alignment: .leading, spacing: 4) {
                 Text(transaction.name)
                     .font(.body.weight(.medium))
@@ -152,11 +156,12 @@ private struct TransactionRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 8)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
             Text(Money.display(cents: transaction.entry.signedCents))
                 .font(.body.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(transaction.kind == .credit ? Color.green : Color.primary)
+                .layoutPriority(1)
+                .foregroundStyle(.primary)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
@@ -198,10 +203,12 @@ private struct TransactionFilterEditor: View {
                     .accessibilityIdentifier("filterDateRange")
                 if useDateRange {
                     DatePicker("From", selection: $startDate, displayedComponents: .date)
+                        .accessibilityIdentifier("filterFromDate")
                         .onChange(of: startDate) { _, newValue in
                             if LedgerDay(newValue) > LedgerDay(endDate) { endDate = newValue }
                         }
                     DatePicker("Through", selection: $endDate, displayedComponents: .date)
+                        .accessibilityIdentifier("filterThroughDate")
                         .onChange(of: endDate) { _, newValue in
                             if LedgerDay(newValue) < LedgerDay(startDate) { startDate = newValue }
                         }

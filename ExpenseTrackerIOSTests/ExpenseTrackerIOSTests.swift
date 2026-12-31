@@ -311,4 +311,104 @@ struct ExpenseTrackerIOSTests {
         #expect(LedgerMonth(key: 202802).days.upperBound.key == 20280229)
         #expect(LedgerMonth(key: 202712).next.key == 202801)
     }
+
+    @Test func failedWritesRollbackAndRetryWithoutDuplicates() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Ledger.store")
+        let month = LedgerMonth(key: 202701)
+        let purchaseID = UUID()
+        do {
+            let container = try LedgerStore.makeContainer(storeURL: url)
+            let context = ModelContext(container)
+            context.insert(LedgerTransaction(name: "Existing purchase", amountCents: 20000,
+                                             day: month.firstDay, kind: .purchase,
+                                             category: .shopping, id: purchaseID))
+            context.insert(LedgerTransaction(name: "Existing credit", amountCents: 7500,
+                                             day: month.firstDay, kind: .credit,
+                                             category: .credits, offsetCategory: .shopping,
+                                             linkedPurchaseID: purchaseID))
+            context.insert(MonthlyBudget(month: month, amountCents: 530000))
+            try context.save()
+        }
+
+        var draft = TransactionDraft()
+        draft.name = "Retry purchase"
+        draft.amount = "8.99"
+        draft.date = try #require(month.firstDay.date())
+        draft.category = .food
+        draft.notes = "Preserve this input"
+
+        do {
+            let container = try LedgerStore.makeContainer(storeURL: url, allowsSave: false)
+            let context = ModelContext(container)
+            let purchase = try #require(context.fetch(FetchDescriptor<LedgerTransaction>())
+                .first { $0.id == purchaseID })
+            var edited = TransactionDraft(transaction: purchase)
+            edited.amount = "300"
+            edited.category = .food
+
+            #expect(throws: (any Error).self) { try TransactionLedger.save(draft, in: context) }
+            #expect(!context.hasChanges)
+            #expect(throws: (any Error).self) { try TransactionLedger.save(edited, editing: purchase, in: context) }
+            #expect(!context.hasChanges)
+            #expect(throws: (any Error).self) { try TransactionLedger.delete(purchase, in: context) }
+            #expect(!context.hasChanges)
+            #expect(throws: (any Error).self) {
+                try BudgetLedger.setBudget(amountCents: 100000, for: month, currentMonth: month.next, in: context)
+            }
+            #expect(!context.hasChanges)
+
+            let records = try context.fetch(FetchDescriptor<LedgerTransaction>())
+            #expect(records.count == 2)
+            #expect(records.first { $0.id == purchaseID }?.amountCents == 20000)
+            #expect(records.first { $0.id == purchaseID }?.category == .shopping)
+            #expect(records.first { $0.kind == .credit }?.linkedPurchaseID == purchaseID)
+            #expect(records.first { $0.kind == .credit }?.offsetCategory == .shopping)
+            let budgets = try context.fetch(FetchDescriptor<MonthlyBudget>())
+            #expect(budgets.count == 1)
+            #expect(budgets.first?.amountCents == 530000)
+        }
+
+        let container = try LedgerStore.makeContainer(storeURL: url)
+        let context = ModelContext(container)
+        let retried = try TransactionLedger.save(draft, in: context)
+        #expect(retried.amountCents == 899)
+        #expect(retried.notes == "Preserve this input")
+        let records = try context.fetch(FetchDescriptor<LedgerTransaction>())
+        #expect(records.count == 3)
+        #expect(records.filter { $0.name == draft.name }.count == 1)
+        #expect(SpendingSummary.calculate(entries: records.map(\.entry), dates: month.days).netCents == 13399)
+        try BudgetLedger.setBudget(amountCents: 100000, for: month, currentMonth: month.next, in: context)
+        let amounts = try context.fetch(FetchDescriptor<MonthlyBudget>())
+        #expect(amounts.count == 2)
+        #expect(amounts.first { $0.monthKey == month.key }?.amountCents == 100000)
+        #expect(amounts.first { $0.monthKey == month.next.key }?.amountCents == 530000)
+    }
+
+    @Test func dinnerReimbursementAndAlreadyNetPurchase() throws {
+        let container = try LedgerStore.makeContainer(inMemory: true)
+        let context = ModelContext(container)
+        let month = LedgerMonth(key: 202701)
+        var dinner = TransactionDraft()
+        dinner.name = "Dinner"
+        dinner.amount = "120"
+        dinner.category = .food
+        dinner.date = try #require(month.firstDay.date())
+        let purchase = try TransactionLedger.save(dinner, in: context)
+        var reimbursement = TransactionDraft()
+        reimbursement.changeKind(to: .credit)
+        reimbursement.name = "Reimbursement"
+        reimbursement.amount = "80"
+        reimbursement.date = dinner.date
+        reimbursement.link(to: purchase)
+        let credit = try TransactionLedger.save(reimbursement, in: context)
+        #expect(SpendingSummary.calculate(entries: [purchase.entry, credit.entry], dates: month.days).categoryCents[.food] == 4000)
+        var net = dinner
+        net.name = "Already-net expense"
+        net.amount = "40"
+        let netRecord = try TransactionLedger.save(net, in: context)
+        #expect(SpendingSummary.calculate(entries: [netRecord.entry], dates: month.days).netCents == 4000)
+    }
 }

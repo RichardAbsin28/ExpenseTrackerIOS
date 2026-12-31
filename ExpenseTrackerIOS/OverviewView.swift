@@ -102,6 +102,7 @@ struct OverviewView: View {
 }
 
 private struct BudgetCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let summary: BudgetSummary
     let editBudget: () -> Void
 
@@ -123,12 +124,20 @@ private struct BudgetCard: View {
         }
     }
 
+    private var rowLayout: AnyLayout {
+        if dynamicTypeSize.isAccessibilitySize {
+            AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+        } else {
+            AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
+            rowLayout {
                 Text("Monthly Budget")
                     .font(.headline)
-                Spacer()
+                if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                 Button(summary.state == .unconfigured ? "Set Budget" : "Edit", action: editBudget)
                     .font(.subheadline.weight(.semibold))
                     .accessibilityIdentifier("editBudget")
@@ -148,12 +157,17 @@ private struct BudgetCard: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Label(status, systemImage: summary.state == .exceeded ? "exclamationmark.circle.fill" : "circle.fill")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(accent)
-                            .accessibilityIdentifier("budgetStatus")
-                        Spacer()
+                    rowLayout {
+                        Label {
+                            Text(status)
+                                .foregroundStyle(.primary)
+                        } icon: {
+                            Image(systemName: summary.state == .exceeded ? "exclamationmark.circle.fill" : "circle.fill")
+                                .foregroundStyle(accent)
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .accessibilityIdentifier("budgetStatus")
+                        if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                         Text(utilization.formatted(.percent.precision(.fractionLength(0...6))))
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                             .accessibilityIdentifier("budgetUtilization")
@@ -187,13 +201,14 @@ private struct BudgetCard: View {
     }
 
     private func amountRow(_ title: String, cents: Decimal, id: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        rowLayout {
             Text(title)
                 .foregroundStyle(.secondary)
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             Text(Money.display(cents: cents))
                 .fontWeight(.semibold)
                 .monospacedDigit()
+                .layoutPriority(1)
                 .accessibilityIdentifier(id)
         }
         .font(.subheadline)
@@ -201,6 +216,7 @@ private struct BudgetCard: View {
 }
 
 private struct CategoryTotalsView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let spending: SpendingSummary
 
     private var categories: [Category] {
@@ -230,12 +246,16 @@ private struct CategoryTotalsView: View {
     }
 
     private func categoryRow(_ title: String, cents: Decimal) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        return layout {
             Text(title)
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             Text(Money.display(cents: cents))
                 .fontWeight(.semibold)
                 .monospacedDigit()
+                .layoutPriority(1)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("categoryTotal-\(title)")
@@ -251,7 +271,11 @@ private struct BudgetEditor: View {
 
     init(month: LedgerMonth, amountCents: Int64?) {
         self.month = month
-        _amount = State(initialValue: amountCents.map(Money.inputText(cents:)) ?? "")
+        if let amountCents {
+            _amount = State(initialValue: Money.inputText(cents: amountCents))
+        } else {
+            _amount = State(initialValue: "")
+        }
     }
 
     var body: some View {
