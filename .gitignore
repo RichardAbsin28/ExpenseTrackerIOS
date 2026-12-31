@@ -63,3 +63,6 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Private product-discovery reference (only curated merchant mappings are tracked)
+/2026 Expense Tracker.pdf

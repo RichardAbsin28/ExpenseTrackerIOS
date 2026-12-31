@@ -96,7 +96,7 @@ struct LedgerFilter {
 enum TransactionLedger {
     @discardableResult
     static func save(_ draft: TransactionDraft, editing transaction: LedgerTransaction? = nil,
-                     in context: ModelContext) throws -> LedgerTransaction {
+                     in context: ModelContext, confirmedAt: Date = .now) throws -> LedgerTransaction {
         let value = try draft.validated()
         if let transaction, transaction.kind != value.kind {
             throw TransactionValidationError.changedKind
@@ -108,6 +108,11 @@ enum TransactionLedger {
         do {
             let saved: LedgerTransaction
             if let transaction {
+                if value.kind == .purchase,
+                   transaction.category != value.category ||
+                    MerchantName.normalize(transaction.name) != MerchantName.normalize(value.name) {
+                    transaction.categoryConfirmedAt = confirmedAt
+                }
                 transaction.name = value.name
                 transaction.amountCents = value.amountCents
                 transaction.dayKey = value.day.key
@@ -128,7 +133,8 @@ enum TransactionLedger {
                 saved = LedgerTransaction(name: value.name, amountCents: value.amountCents,
                                           day: value.day, kind: value.kind, category: value.category,
                                           notes: value.notes, offsetCategory: allocation,
-                                          linkedPurchaseID: purchase?.id, includedInBudget: inclusion)
+                                          linkedPurchaseID: purchase?.id, includedInBudget: inclusion,
+                                          categoryConfirmedAt: value.kind == .purchase ? confirmedAt : nil)
                 context.insert(saved)
             }
             try context.save()

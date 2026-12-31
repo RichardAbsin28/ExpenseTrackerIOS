@@ -300,6 +300,73 @@ struct ExpenseTrackerIOSUITests {
         // failedWritesRollbackAndRetryWithoutDuplicates.
     }
 
+    @Test func suggestsCategoriesLearnsOverridesAndRetainsHistory() throws {
+        let app = try launch()
+        try #require(app.buttons["addTransaction"].waitForExistence(timeout: 10))
+        app.buttons["addTransaction"].tap()
+
+        fillAmountAndName(in: app, name: "Starbucks", amount: "4.25")
+        try expectCategory("Food", source: "Suggested category", in: app)
+        app.buttons["saveAndAddAnother"].tap()
+
+        fillAmountAndName(in: app, name: "TST* STARBUCKS", amount: "6.25")
+        try expectCategory("Food", source: "Suggested from your history", in: app)
+        app.buttons["transactionCategory"].tap()
+        app.buttons["Shopping"].tap()
+        try expectCategory("Shopping", source: nil, in: app)
+        let name = app.textFields["transactionName"]
+        name.tap()
+        name.typeText(" ")
+        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        try expectCategory("Shopping", source: nil, in: app)
+        app.buttons["saveAndAddAnother"].tap()
+
+        fillAmountAndName(in: app, name: "SQ * Starbucks", amount: "7.50")
+        try expectCategory("Shopping", source: "Suggested from your history", in: app)
+        app.buttons["saveAndAddAnother"].tap()
+
+        fillAmountAndName(in: app, name: "Nike", amount: "25")
+        try expectCategory("Shopping", source: "Suggested category", in: app)
+        app.buttons["saveAndAddAnother"].tap()
+
+        fillAmountAndName(in: app, name: "Team meetup", amount: "3")
+        try expectCategory("Choose", source: nil, in: app)
+        app.buttons["transactionCategory"].tap()
+        app.buttons["Food"].tap()
+        app.buttons["saveTransaction"].tap()
+        try #require(app.navigationBars["Add Transaction"].waitForNonExistence(timeout: 10))
+        #expect(app.staticTexts["budgetNetSpending"].label.contains("46.00"))
+        #expect(app.descendants(matching: .any).matching(identifier: "categoryTotal-Shopping").firstMatch.label.contains("38.75"))
+        #expect(app.descendants(matching: .any).matching(identifier: "categoryTotal-Food").firstMatch.label.contains("7.25"))
+
+        try relaunch(app)
+        try #require(app.buttons["addTransaction"].waitForExistence(timeout: 10))
+        #expect(app.staticTexts["budgetNetSpending"].label.contains("46.00"))
+        app.buttons["addTransaction"].tap()
+        fillAmountAndName(in: app, name: "STARBUCKS", amount: "1")
+        try expectCategory("Shopping", source: "Suggested from your history", in: app)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Learned-suggestion.png")
+        app.segmentedControls["transactionKind"].buttons["Credit"].tap()
+        #expect(!app.staticTexts["categorySuggestion"].exists)
+        let creditCategory = app.descendants(matching: .any).matching(identifier: "creditCategory").firstMatch
+        try #require(creditCategory.waitForExistence(timeout: 5))
+        #expect(creditCategory.label.contains("Credits") || (creditCategory.value as? String) == "Credits")
+        app.buttons["Cancel"].tap()
+    }
+
+    private func expectCategory(_ category: String, source: String?, in app: XCUIApplication) throws {
+        let picker = app.buttons["transactionCategory"]
+        try #require(picker.waitForExistence(timeout: 5))
+        #expect(picker.value as? String == category || picker.label.contains(category))
+        let suggestion = app.staticTexts["categorySuggestion"]
+        if let source {
+            try #require(suggestion.waitForExistence(timeout: 5))
+            #expect(suggestion.label == source)
+        } else {
+            #expect(!suggestion.exists)
+        }
+    }
+
     private func enableDateRange(in app: XCUIApplication) throws {
         let toggle = app.switches["filterDateRange"]
         try #require(toggle.waitForExistence(timeout: 5))

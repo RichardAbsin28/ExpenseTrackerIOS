@@ -10,6 +10,9 @@ struct TransactionEditor: View {
     @State private var draft: TransactionDraft
     @State private var errorMessage: String?
     @State private var savedMessage: String?
+    @State private var suggestedCategory: CategorySuggestion?
+    @State private var categoryWasChosenManually = false
+    @State private var hasInitiallyFocused = false
 
     private let transaction: LedgerTransaction?
 
@@ -31,7 +34,7 @@ struct TransactionEditor: View {
                     if transaction == nil {
                         Picker("Type", selection: Binding(
                             get: { draft.kind },
-                            set: { draft.changeKind(to: $0) }
+                            set: { changeKind(to: $0) }
                         )) {
                             Text("Purchase").tag(TransactionKind.purchase)
                             Text("Credit").tag(TransactionKind.credit)
@@ -45,6 +48,8 @@ struct TransactionEditor: View {
                 Section {
                     TextField("Name", text: $draft.name)
                         .focused($focusedField, equals: .name)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .amount }
                         .accessibilityIdentifier("transactionName")
                     HStack {
                         Text("USD")
@@ -58,8 +63,17 @@ struct TransactionEditor: View {
                         .accessibilityIdentifier("transactionDate")
                     if draft.kind == .credit {
                         LabeledContent("Category", value: Category.credits.rawValue)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("creditCategory")
                     } else {
-                        Picker("Category", selection: $draft.category) {
+                        Picker("Category", selection: Binding(
+                            get: { draft.category },
+                            set: { category in
+                                draft.category = category
+                                categoryWasChosenManually = category != nil
+                                suggestedCategory = nil
+                            }
+                        )) {
                             Text("Choose").tag(nil as Category?)
                             ForEach(Category.allCases.filter { $0 != .credits }, id: \.self) { category in
                                 Text(category.rawValue).tag(Optional(category))
@@ -67,6 +81,13 @@ struct TransactionEditor: View {
                         }
                         .pickerStyle(.menu)
                         .accessibilityIdentifier("transactionCategory")
+                        .accessibilityValue(draft.category?.rawValue ?? "Choose")
+                        if let suggestedCategory {
+                            Text(suggestedCategory.source.label)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("categorySuggestion")
+                        }
                     }
                 }
                 if draft.kind == .credit {
@@ -100,6 +121,12 @@ struct TransactionEditor: View {
                     }
                 }
             }
+            .onChange(of: draft.name) { _, _ in updateCategorySuggestion() }
+            .onAppear {
+                guard transaction == nil, !hasInitiallyFocused else { return }
+                hasInitiallyFocused = true
+                focusedField = .name
+            }
             .navigationTitle(transaction == nil ? "Add Transaction" : "Edit Transaction")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -117,6 +144,20 @@ struct TransactionEditor: View {
                 }
             }
         }
+    }
+
+    private func changeKind(to kind: TransactionKind) {
+        draft.changeKind(to: kind)
+        categoryWasChosenManually = false
+        suggestedCategory = nil
+        updateCategorySuggestion()
+    }
+
+    private func updateCategorySuggestion() {
+        guard transaction == nil, draft.kind == .purchase, !categoryWasChosenManually else { return }
+        let history = transactions.compactMap(\.merchantConfirmation)
+        suggestedCategory = CategorySuggestions.suggest(for: draft.name, history: history)
+        draft.category = suggestedCategory?.category
     }
 
     private var linkedPurchase: LedgerTransaction? {
@@ -162,6 +203,8 @@ struct TransactionEditor: View {
             errorMessage = nil
             if addAnother {
                 draft = TransactionDraft()
+                categoryWasChosenManually = false
+                suggestedCategory = nil
                 savedMessage = "Transaction saved."
                 focusedField = .name
             } else {
