@@ -70,7 +70,6 @@ struct MonthNavigation: View {
 struct CategoryBreakdownCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var chartHeight = 230.0
-    @State private var angle: Double?
     let spending: SpendingSummary
     let onSelect: (Category) -> Void
 
@@ -90,13 +89,28 @@ struct CategoryBreakdownCard: View {
                             .accessibilityValue(Money.display(cents: slice.cents))
                     }
                     .chartLegend(.hidden)
-                    .chartAngleSelection(value: $angle)
-                    .accessibilityIdentifier("overviewDonutChart")
-                    .onChange(of: angle) { _, newValue in
-                        guard let newValue, let category = spending.slice(at: newValue * 100) else { return }
-                        angle = nil
-                        onSelect(category)
+                    .chartOverlay { proxy in
+                        GeometryReader { geometry in
+                            Rectangle()
+                                .fill(.clear)
+                                .contentShape(Rectangle())
+                                .gesture(SpatialTapGesture().onEnded { event in
+                                    guard let anchor = proxy.plotFrame else { return }
+                                    let frame = geometry[anchor]
+                                    let radius = min(frame.width, frame.height) / 2
+                                    let distance = hypot(event.location.x - frame.midX, event.location.y - frame.midY)
+                                    guard distance >= radius * 0.68, distance <= radius else { return }
+                                    let location = CGPoint(x: event.location.x - frame.minX,
+                                                           y: event.location.y - frame.minY)
+                                    let angle = proxy.angle(at: location)
+                                    guard let value = proxy.value(atAngle: angle, as: Double.self),
+                                          let category = spending.slice(at: value * 100) else { return }
+                                    onSelect(category)
+                                })
+                                .accessibilityHidden(true)
+                        }
                     }
+                    .accessibilityIdentifier("overviewDonutChart")
 
                     if !dynamicTypeSize.isAccessibilitySize {
                         VStack(spacing: 4) {
@@ -283,12 +297,14 @@ struct PeriodChartCard: View {
 private struct PeriodBarsChart: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var height = 200.0
+    @ScaledMetric(relativeTo: .caption2) private var scaledAxisLabelWidth = 44.0
     let buckets: [SpendingBucket]
     let stacked: Bool
     let color: Color
     let onSelect: ((SpendingBucket) -> Void)?
 
     private var visibleCount: Int { min(buckets.count, dynamicTypeSize.isAccessibilitySize ? 3 : 5) }
+    private var axisLabelWidth: CGFloat { min(scaledAxisLabelWidth, 68) }
     private var xDomain: ClosedRange<Double> { -0.5...max(0.5, Double(buckets.count) - 0.5) }
 
     private var yDomain: ClosedRange<Double> {
@@ -315,7 +331,7 @@ private struct PeriodBarsChart: View {
                     ForEach(bucket.summary.categoryAmounts.filter { $0.cents != 0 }) { amount in
                         BarMark(x: .value("Period", Double(index)),
                                 y: .value("Net spending", chartValue(amount.cents)),
-                                width: .ratio(0.58), stacking: .standard)
+                                width: .fixed(24), stacking: .standard)
                             .foregroundStyle(by: .value("Category", amount.category.spendingTitle))
                             .accessibilityLabel("\(bucket.period.title), \(amount.category.spendingTitle)")
                             .accessibilityValue(Money.display(cents: amount.cents))
@@ -328,7 +344,7 @@ private struct PeriodBarsChart: View {
                 } else {
                     BarMark(x: .value("Period", Double(index)),
                             y: .value("Net spending", chartValue(bucket.summary.netCents)),
-                            width: .ratio(0.58))
+                            width: .fixed(24))
                         .cornerRadius(3)
                         .foregroundStyle(color)
                         .accessibilityLabel(bucket.period.title)
@@ -350,10 +366,15 @@ private struct PeriodBarsChart: View {
         .chartXAxis {
             AxisMarks(values: buckets.indices.map(Double.init)) { value in
                 if let index = value.as(Double.self).map(Int.init), buckets.indices.contains(index) {
-                    AxisValueLabel {
+                    AxisTick()
+                    AxisValueLabel(centered: false, anchor: .topLeading, collisionResolution: .disabled) {
                         Text(buckets[index].period.axisTitle)
                             .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(width: axisLabelWidth)
                     }
+                    .offset(x: -axisLabelWidth / 2)
                 }
             }
         }

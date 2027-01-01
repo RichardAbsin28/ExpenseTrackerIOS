@@ -88,7 +88,7 @@ struct ExpenseTrackerIOSUITests {
         amount.tap()
         amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
         amount.typeText("5.50")
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        if app.toolbars.buttons["Done"].exists { app.toolbars.buttons["Done"].tap() }
         app.buttons["saveTransaction"].tap()
         #expect(coffee.waitForExistence(timeout: 5))
         #expect(coffee.label.contains("5.50"))
@@ -123,6 +123,7 @@ struct ExpenseTrackerIOSUITests {
         #expect(app.staticTexts["budgetNetSpending"].label.contains("125.00"))
         #expect(app.staticTexts["budgetRemaining"].label.contains("5,175.00"))
         let shopping = app.descendants(matching: .any)["categoryTotal-Shopping"].firstMatch
+        try reveal(shopping, in: app)
         #expect(shopping.label.contains("125.00"))
 
         app.buttons["addTransaction"].tap()
@@ -132,6 +133,7 @@ struct ExpenseTrackerIOSUITests {
         #expect(app.staticTexts["budgetNetSpending"].label.contains("100.00"))
         #expect(app.staticTexts["budgetRemaining"].label.contains("5,200.00"))
         let unallocated = app.descendants(matching: .any)["categoryTotal-Unallocated Credits"].firstMatch
+        try reveal(unallocated, in: app)
         #expect(unallocated.label.contains("25.00"))
 
         app.tabBars.buttons["Transactions"].tap()
@@ -143,14 +145,17 @@ struct ExpenseTrackerIOSUITests {
         #expect(app.staticTexts["budgetNetSpending"].label.contains("100.00"))
         #expect(!unallocated.exists)
         let food = app.descendants(matching: .any)["categoryTotal-Food"].firstMatch
+        try reveal(food, in: app)
         #expect(food.label.contains("25.00"))
 
+        try reveal(app.buttons["nextMonth"], in: app)
         app.buttons["nextMonth"].tap()
         #expect(app.staticTexts["budgetAmount"].label.contains("5,300.00"))
         #expect(app.staticTexts["budgetRemaining"].label.contains("5,300.00"))
         app.buttons["previousMonth"].tap()
         try setBudget(in: app, amount: "5000", replacing: true)
         #expect(app.staticTexts["budgetRemaining"].label.contains("4,900.00"))
+        try reveal(app.buttons["nextMonth"], in: app)
         app.buttons["nextMonth"].tap()
         #expect(app.staticTexts["budgetAmount"].label.contains("5,300.00"))
         app.buttons["previousMonth"].tap()
@@ -159,6 +164,7 @@ struct ExpenseTrackerIOSUITests {
         try #require(app.staticTexts["budgetRemaining"].waitForExistence(timeout: 10))
         #expect(app.staticTexts["budgetRemaining"].label.contains("4,900.00"))
         #expect(app.staticTexts["budgetNetSpending"].label.contains("100.00"))
+        try reveal(app.buttons["nextMonth"], in: app)
         app.buttons["nextMonth"].tap()
         #expect(app.staticTexts["budgetAmount"].label.contains("5,300.00"))
     }
@@ -188,7 +194,7 @@ struct ExpenseTrackerIOSUITests {
             amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count))
         }
         amount.typeText("3640")
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        if app.toolbars.buttons["Done"].exists { app.toolbars.buttons["Done"].tap() }
         app.buttons["saveTransaction"].tap()
         try #require(record.waitForExistence(timeout: 5))
         #expect(record.label.contains("3,640.00"))
@@ -199,8 +205,11 @@ struct ExpenseTrackerIOSUITests {
         #expect(status.label.contains("On track"))
 
         app.tabBars.buttons["Transactions"].tap()
+        try #require(app.navigationBars["Transactions"].waitForExistence(timeout: 5))
         try #require(record.waitForExistence(timeout: 5))
+        try reveal(record, in: app)
         record.tap()
+        try #require(app.navigationBars["Edit Transaction"].waitForExistence(timeout: 5))
         let datePicker = app.descendants(matching: .any).matching(identifier: "transactionDate").firstMatch
         try #require(datePicker.waitForExistence(timeout: 5))
         datePicker.tap()
@@ -318,7 +327,7 @@ struct ExpenseTrackerIOSUITests {
         let name = app.textFields["transactionName"]
         name.tap()
         name.typeText(" ")
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        if app.toolbars.buttons["Done"].exists { app.toolbars.buttons["Done"].tap() }
         try expectCategory("Shopping", source: nil, in: app)
         app.buttons["saveAndAddAnother"].tap()
 
@@ -397,7 +406,7 @@ struct ExpenseTrackerIOSUITests {
             amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previousValue.count))
         }
         amount.typeText("210")
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        if app.toolbars.buttons["Done"].exists { app.toolbars.buttons["Done"].tap() }
         app.buttons["saveTransaction"].tap()
         try #require(app.navigationBars["Edit Transaction"].waitForNonExistence(timeout: 5))
         try reveal(detailNet, in: app)
@@ -436,10 +445,10 @@ struct ExpenseTrackerIOSUITests {
         app.buttons["trendCategory"].tap()
         app.buttons["Food"].tap()
         let compositionMenu = app.buttons["monthlyCompositionChartPeriods"]
-        try reveal(compositionMenu, in: app)
+        let compositionChart = app.descendants(matching: .any).matching(identifier: "monthlyCompositionChart").firstMatch
+        try reveal(compositionChart, in: app, needsHit: false)
         Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Trends-composition.png")
-        compositionMenu.tap()
-        try selectPeriod(monthTitle, in: app)
+        compositionChart.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
         try #require(app.navigationBars[monthTitle].waitForExistence(timeout: 5))
         #expect(app.staticTexts["detailNetSpending"].label.contains("135.00"))
         try reveal(app.buttons["analyticsTransaction-Analytics benefit"], in: app)
@@ -498,6 +507,93 @@ struct ExpenseTrackerIOSUITests {
         try #require(app.navigationBars["Custom Range"].waitForNonExistence(timeout: 5))
         try reveal(average, in: app)
         #expect(average.label.contains("102.50"))
+    }
+
+    @Test func overviewHistoricalMonthsAndDeletion() throws {
+        let app = try launch(analyticsFixture: true)
+        let budgetNet = app.staticTexts["budgetNetSpending"]
+        try #require(budgetNet.waitForExistence(timeout: 10))
+        let previous = app.buttons["previousMonth"]
+        let next = app.buttons["nextMonth"]
+        previous.tap()
+        #expect(budgetNet.label.contains("90.00"))
+        try reveal(app.buttons["categoryTotal-Food"], in: app)
+        #expect(app.buttons["categoryTotal-Food"].label.contains("70.00"))
+        try reveal(app.buttons["analyticsTransaction-Prior Food"], in: app)
+        try reveal(previous, in: app)
+        previous.tap()
+        #expect(budgetNet.label.contains("0.00"))
+        let empty = app.descendants(matching: .any).matching(identifier: "overviewDonutEmpty").firstMatch
+        try reveal(empty, in: app, needsHit: false)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Overview-empty.png")
+        try reveal(next, in: app)
+        next.tap()
+        next.tap()
+        #expect(budgetNet.label.contains("370.00"))
+        let donut = app.descendants(matching: .any).matching(identifier: "overviewDonutChart").firstMatch
+        try reveal(donut, in: app, needsHit: false)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Overview-chart.png")
+        try reveal(app.buttons["categoryTotal-Travel & Adventures"], in: app)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Overview-category-totals.png")
+
+        app.tabBars.buttons["Transactions"].tap()
+        let search = app.searchFields.firstMatch
+        try #require(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Analytics Shopping")
+        let shopping = app.buttons["transaction-Analytics Shopping"]
+        try #require(shopping.waitForExistence(timeout: 5))
+        shopping.swipeLeft()
+        app.buttons["Delete"].tap()
+        let alert = app.alerts["Delete Transaction?"]
+        try #require(alert.waitForExistence(timeout: 5))
+        alert.buttons["Delete Transaction"].tap()
+        try #require(shopping.waitForNonExistence(timeout: 5))
+        app.tabBars.buttons["Overview"].tap()
+        try reveal(budgetNet, in: app)
+        #expect(budgetNet.label.contains("70.00"))
+        try reveal(app.buttons["categoryTotal-Food"], in: app)
+        #expect(!app.buttons["categoryTotal-Shopping"].exists)
+        #expect(app.buttons["categoryTotal-Food"].label.contains("125.00"))
+        app.tabBars.buttons["Trends"].tap()
+        let composition = app.buttons["monthlyCompositionChartPeriods"]
+        try reveal(composition, in: app)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Trends-composition.png")
+        composition.tap()
+        let monthTitle = Date.now.formatted(.dateTime.month(.wide).year())
+        try selectPeriod(monthTitle, in: app)
+        try #require(app.navigationBars[monthTitle].waitForExistence(timeout: 5))
+        #expect(app.staticTexts["detailNetSpending"].label.contains("70.00"))
+        #expect(!app.buttons["analyticsTransaction-Analytics Shopping"].exists)
+    }
+
+    @Test func adaptiveAnalyticsCharts() throws {
+        let app = try launch(analyticsFixture: true)
+        try #require(app.staticTexts["budgetNetSpending"].waitForExistence(timeout: 10))
+        let donut = app.descendants(matching: .any).matching(identifier: "overviewDonutChart").firstMatch
+        try reveal(donut, in: app, needsHit: false)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Adaptive-donut.png")
+        let food = app.buttons["categoryTotal-Food"]
+        try reveal(food, in: app)
+        #expect(food.label.contains("125.00"))
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Adaptive-categories.png")
+        food.tap()
+        try #require(app.navigationBars["Food"].waitForExistence(timeout: 5))
+        #expect(app.staticTexts["detailNetSpending"].label.contains("125.00"))
+        app.navigationBars["Food"].buttons["Done"].tap()
+        let weekly = app.descendants(matching: .any).matching(identifier: "overviewWeeklyChart").firstMatch
+        try reveal(weekly, in: app, needsHit: false)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Adaptive-overview-weekly.png")
+        app.tabBars.buttons["Trends"].tap()
+        let composition = app.descendants(matching: .any).matching(identifier: "monthlyCompositionChart").firstMatch
+        try reveal(composition, in: app, needsHit: false)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Adaptive-composition.png")
+        let interval = app.segmentedControls["trendInterval"]
+        try reveal(interval, in: app)
+        interval.buttons["Weekly"].tap()
+        let trend = app.descendants(matching: .any).matching(identifier: "spendingTrendChart").firstMatch
+        try reveal(trend, in: app, needsHit: false)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Adaptive-trend-weekly.png")
     }
 
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, needsHit: Bool = true) throws {
@@ -567,7 +663,7 @@ struct ExpenseTrackerIOSUITests {
         let amountField = app.textFields["transactionAmount"]
         amountField.tap()
         amountField.typeText(amount)
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        if app.toolbars.buttons["Done"].exists { app.toolbars.buttons["Done"].tap() }
     }
 
     private func setBudget(in app: XCUIApplication, amount: String, replacing: Bool = false) throws {

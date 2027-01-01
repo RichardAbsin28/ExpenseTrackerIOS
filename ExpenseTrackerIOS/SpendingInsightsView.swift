@@ -93,7 +93,6 @@ struct SpendingInsightsView: View {
             }
         }
         .analyticsCard()
-        .accessibilityIdentifier(identifier)
     }
 }
 
