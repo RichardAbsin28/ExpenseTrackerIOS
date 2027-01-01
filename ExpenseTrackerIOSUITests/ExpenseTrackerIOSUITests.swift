@@ -596,6 +596,130 @@ struct ExpenseTrackerIOSUITests {
         Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Adaptive-trend-weekly.png")
     }
 
+    @Test func largePurchasesAndCombinedSpendingReconcile() throws {
+        let app = try launch()
+        try #require(app.buttons["editBudget"].waitForExistence(timeout: 10))
+        try setBudget(in: app, amount: "5300")
+        app.buttons["addTransaction"].tap()
+        fillTransaction(in: app, name: "Dinner", amount: "120", category: "Food")
+        app.buttons["saveTransaction"].tap()
+        try #require(app.navigationBars["Add Transaction"].waitForNonExistence(timeout: 5))
+        app.buttons["addTransaction"].tap()
+        fillTransaction(in: app, name: "Ring", amount: "6000", category: "Shopping")
+        let treatment = app.switches["includeInBudget"]
+        try reveal(treatment, in: app)
+        #expect(treatment.value as? String == "1")
+        try setSwitch(treatment, to: false)
+        app.buttons["saveTransaction"].tap()
+        try #require(app.navigationBars["Add Transaction"].waitForNonExistence(timeout: 5))
+        app.buttons["addTransaction"].tap()
+        app.segmentedControls["transactionKind"].buttons["Credit"].tap()
+        fillAmountAndName(in: app, name: "Ring benefit", amount: "75")
+        app.buttons["creditPurchasePicker"].tap()
+        app.buttons["linkPurchase-Ring"].tap()
+        app.buttons["saveTransaction"].tap()
+        try #require(app.navigationBars["Add Transaction"].waitForNonExistence(timeout: 5))
+        let budgetNet = app.staticTexts["budgetNetSpending"]
+        #expect(budgetNet.label.contains("120.00"))
+        let toggle = app.switches["includeExcludedExpenses"]
+        try reveal(toggle, in: app)
+        try setSwitch(toggle, to: true)
+        try reveal(app.staticTexts["categoryNetTotal"], in: app)
+        #expect(app.staticTexts["categoryNetTotal"].label.contains("6,045.00"))
+        #expect(budgetNet.label.contains("120.00"))
+        let shopping = app.buttons["categoryTotal-Shopping"]
+        try reveal(shopping, in: app)
+        shopping.tap()
+        try #require(app.navigationBars["Shopping"].waitForExistence(timeout: 5))
+        #expect(app.staticTexts["detailNetSpending"].label.contains("5,925.00"))
+        let detailToggle = app.switches["detailIncludeExcludedExpenses"]
+        try reveal(detailToggle, in: app)
+        try setSwitch(detailToggle, to: false)
+        #expect(app.staticTexts["detailNetSpending"].label.contains("0.00"))
+        app.navigationBars["Shopping"].buttons["Done"].tap()
+
+        app.tabBars.buttons["Trends"].tap()
+        let trendToggle = app.switches["trendIncludeExcludedExpenses"]
+        try reveal(trendToggle, in: app)
+        try setSwitch(trendToggle, to: true)
+        let compositionMenu = app.buttons["monthlyCompositionChartPeriods"]
+        try reveal(compositionMenu, in: app)
+        compositionMenu.tap()
+        let monthTitle = Date.now.formatted(.dateTime.month(.wide).year())
+        try selectPeriod(monthTitle, in: app)
+        try #require(app.navigationBars[monthTitle].waitForExistence(timeout: 5))
+        #expect(app.staticTexts["detailNetSpending"].label.contains("6,045.00"))
+        app.navigationBars[monthTitle].buttons["Done"].tap()
+
+        app.tabBars.buttons["Big Buys"].tap()
+        #expect(app.staticTexts["largePurchaseNet"].label.contains("5,925.00"))
+        let ring = app.buttons["bigBuyTransaction-Ring"]
+        try reveal(ring, in: app)
+        #expect(ring.label.contains("Excluded from budget"))
+        try reveal(app.staticTexts["combinedAllNet"], in: app)
+        #expect(app.staticTexts["combinedAllNet"].label.contains("6,045.00"))
+        #expect(app.staticTexts["combinedBudgetNet"].label.contains("120.00"))
+        #expect(app.staticTexts["combinedExcludedNet"].label.contains("5,925.00"))
+        try reveal(ring, in: app)
+        ring.tap()
+        try #require(app.navigationBars["Edit Transaction"].waitForExistence(timeout: 5))
+        try reveal(treatment, in: app)
+        try setSwitch(treatment, to: true)
+        app.buttons["saveTransaction"].tap()
+        try #require(app.navigationBars["Edit Transaction"].waitForNonExistence(timeout: 5))
+        try reveal(app.staticTexts["combinedBudgetNet"], in: app)
+        #expect(app.staticTexts["combinedBudgetNet"].label.contains("6,045.00"))
+        #expect(app.staticTexts["combinedExcludedNet"].label.contains("0.00"))
+        app.tabBars.buttons["Overview"].tap()
+        try reveal(budgetNet, in: app)
+        #expect(budgetNet.label.contains("6,045.00"))
+        #expect(app.staticTexts["budgetRemaining"].label.contains("745.00"))
+        app.tabBars.buttons["Transactions"].tap()
+        app.buttons["transactionFilters"].tap()
+        let largeFilter = app.switches["filterLargePurchases"]
+        try setSwitch(largeFilter, to: true)
+        app.buttons["Apply"].tap()
+        try #require(app.buttons["transaction-Ring"].waitForExistence(timeout: 5))
+        #expect(!app.buttons["transaction-Dinner"].exists)
+        #expect(!app.buttons["transaction-Ring benefit"].exists)
+    }
+
+    @Test func bigBuysCategoryFilterAndCombinedDetail() throws {
+        let app = try launch(representativeYear: true)
+        app.tabBars.buttons["Big Buys"].tap()
+        let largeNet = app.staticTexts["largePurchaseNet"]
+        try #require(largeNet.waitForExistence(timeout: 10))
+        #expect(largeNet.label.contains("5,640.00"))
+        let category = app.buttons["largePurchaseCategory"]
+        try reveal(category, in: app)
+        category.tap()
+        app.buttons["Food"].tap()
+        #expect(largeNet.label.contains("0.00"))
+        #expect(!app.buttons["bigBuyTransaction-Integration purchase"].exists)
+        category.tap()
+        app.buttons["All Categories"].tap()
+        #expect(largeNet.label.contains("5,640.00"))
+        let combined = app.buttons["combinedSpendingDetail"]
+        try reveal(combined, in: app)
+        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "Combined-spending.png")
+        combined.tap()
+        try #require(app.navigationBars["Combined Spending"].waitForExistence(timeout: 5))
+        #expect(app.staticTexts["detailNetSpending"].label.contains("5,640.00"))
+        try reveal(app.buttons["analyticsTransaction-Integration purchase"], in: app)
+    }
+
+    private func setSwitch(_ element: XCUIElement, to enabled: Bool) throws {
+        try #require(element.waitForExistence(timeout: 5))
+        let value = enabled ? "1" : "0"
+        if element.value as? String != value {
+            element.tap()
+            if element.value as? String != value {
+                element.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            }
+        }
+        try #require(element.value as? String == value)
+    }
+
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, needsHit: Bool = true) throws {
         for _ in 0..<8 {
             if element.exists {

@@ -23,6 +23,16 @@ extension View {
     }
 }
 
+struct AnalyticsInclusionToggle: View {
+    @Binding var includeExcluded: Bool
+    var identifier = "includeExcludedExpenses"
+
+    var body: some View {
+        Toggle("Include excluded expenses", isOn: $includeExcluded)
+            .accessibilityIdentifier(identifier)
+    }
+}
+
 struct MonthNavigation: View {
     @Binding var selectedMonth: LedgerMonth
     let currentMonth: LedgerMonth

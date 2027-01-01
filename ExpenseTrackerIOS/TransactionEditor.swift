@@ -92,6 +92,8 @@ struct TransactionEditor: View {
                 }
                 if draft.kind == .credit {
                     creditAllocation
+                } else if (Money.cents(from: draft.amount) ?? 0) > LargePurchasePolicy.thresholdCents || !draft.includedInBudget || draft.largePurchaseExemptionOverride != nil {
+                    largePurchaseOptions
                 }
                 Section("Notes") {
                     TextField("Optional notes", text: $draft.notes, axis: .vertical)
@@ -162,6 +164,24 @@ struct TransactionEditor: View {
 
     private var linkedPurchase: LedgerTransaction? {
         transactions.first { $0.id == draft.linkedPurchaseID && $0.kind == .purchase }
+    }
+
+    private var largePurchaseOptions: some View {
+        Section {
+            Toggle("Exempt from large-purchase classification", isOn: Binding(
+                get: { draft.largePurchaseExempt },
+                set: { draft.largePurchaseExemptionOverride = $0 }
+            ))
+            .accessibilityIdentifier("largePurchaseExemption")
+            if draft.isLargePurchase || !draft.includedInBudget {
+                Toggle("Include in monthly budget", isOn: $draft.includedInBudget)
+                    .accessibilityIdentifier("includeInBudget")
+            }
+        } header: {
+            Text("Large Purchase")
+        } footer: {
+            Text("Purchases over $500 are large unless exempt. Excluded purchases and their linked credits remain in your ledger and all-spending totals.")
+        }
     }
 
     private var creditAllocation: some View {

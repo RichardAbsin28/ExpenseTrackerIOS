@@ -10,6 +10,16 @@ struct TransactionDraft {
     private(set) var kind: TransactionKind = .purchase
     var offsetCategory: Category?
     var linkedPurchaseID: UUID?
+    var includedInBudget = true
+    var largePurchaseExemptionOverride: Bool?
+
+    var largePurchaseExempt: Bool {
+        largePurchaseExemptionOverride ?? LargePurchasePolicy.defaultExemption(name: name, category: category)
+    }
+
+    var isLargePurchase: Bool {
+        LargePurchasePolicy.isLarge(kind: kind, amountCents: Money.cents(from: amount) ?? 0, exempt: largePurchaseExempt)
+    }
 
     init() {}
 
@@ -22,6 +32,8 @@ struct TransactionDraft {
         kind = transaction.kind
         offsetCategory = transaction.offsetCategory
         linkedPurchaseID = transaction.linkedPurchaseID
+        includedInBudget = transaction.includedInBudget
+        largePurchaseExemptionOverride = transaction.largePurchaseExemptionOverride
     }
 
     mutating func changeKind(to newKind: TransactionKind) {
@@ -30,6 +42,8 @@ struct TransactionDraft {
         category = kind == .credit ? .credits : nil
         offsetCategory = nil
         linkedPurchaseID = nil
+        includedInBudget = true
+        largePurchaseExemptionOverride = nil
     }
 
     mutating func link(to purchase: LedgerTransaction?) {
@@ -48,7 +62,9 @@ struct TransactionDraft {
         return ValidatedTransaction(name: trimmedName, amountCents: cents, day: LedgerDay(date),
                                     kind: kind, category: category, notes: notes,
                                     offsetCategory: kind == .credit ? offsetCategory : nil,
-                                    linkedPurchaseID: kind == .credit ? linkedPurchaseID : nil)
+                                    linkedPurchaseID: kind == .credit ? linkedPurchaseID : nil,
+                                    includedInBudget: includedInBudget,
+                                    largePurchaseExemptionOverride: kind == .purchase ? largePurchaseExemptionOverride : nil)
     }
 }
 
@@ -61,6 +77,8 @@ struct ValidatedTransaction {
     let notes: String
     let offsetCategory: Category?
     let linkedPurchaseID: UUID?
+    let includedInBudget: Bool
+    let largePurchaseExemptionOverride: Bool?
 }
 
 enum TransactionValidationError: LocalizedError {
@@ -82,14 +100,16 @@ struct LedgerFilter {
     var search = ""
     var category: Category?
     var dateRange: ClosedRange<LedgerDay>?
+    var largePurchasesOnly = false
 
-    var hasFilters: Bool { category != nil || dateRange != nil }
+    var hasFilters: Bool { category != nil || dateRange != nil || largePurchasesOnly }
 
     func matches(_ transaction: LedgerTransaction) -> Bool {
         let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return (term.isEmpty || transaction.name.localizedStandardContains(term))
             && (category == nil || transaction.category == category)
             && (dateRange?.contains(LedgerDay(key: transaction.dayKey)) ?? true)
+            && (!largePurchasesOnly || transaction.isLargePurchase)
     }
 }
 
@@ -103,7 +123,8 @@ enum TransactionLedger {
         }
         let purchase = try linkedPurchase(value.linkedPurchaseID, in: context)
         let allocation = purchase?.category ?? value.offsetCategory
-        let inclusion = purchase?.includedInBudget ?? transaction?.includedInBudget ?? true
+        let inclusion = value.kind == .purchase ? value.includedInBudget :
+            (purchase?.includedInBudget ?? transaction?.includedInBudget ?? true)
 
         do {
             let saved: LedgerTransaction
@@ -121,6 +142,7 @@ enum TransactionLedger {
                 transaction.offsetCategory = allocation
                 transaction.linkedPurchaseID = purchase?.id
                 transaction.includedInBudget = inclusion
+                transaction.largePurchaseExemptionOverride = value.largePurchaseExemptionOverride
                 saved = transaction
 
                 if value.kind == .purchase {
@@ -134,7 +156,8 @@ enum TransactionLedger {
                                           day: value.day, kind: value.kind, category: value.category,
                                           notes: value.notes, offsetCategory: allocation,
                                           linkedPurchaseID: purchase?.id, includedInBudget: inclusion,
-                                          categoryConfirmedAt: value.kind == .purchase ? confirmedAt : nil)
+                                          categoryConfirmedAt: value.kind == .purchase ? confirmedAt : nil,
+                                          largePurchaseExemptionOverride: value.largePurchaseExemptionOverride)
                 context.insert(saved)
             }
             try context.save()

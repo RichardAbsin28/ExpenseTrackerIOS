@@ -96,6 +96,18 @@ enum Money {
     }
 }
 
+enum LargePurchasePolicy {
+    static let thresholdCents: Int64 = 50000
+
+    static func defaultExemption(name: String, category: Category?) -> Bool {
+        category == .rentUtilities && MerchantName.normalize(name).split(separator: " ").contains("rent")
+    }
+
+    static func isLarge(kind: TransactionKind, amountCents: Int64, exempt: Bool) -> Bool {
+        kind == .purchase && amountCents > thresholdCents && !exempt
+    }
+}
+
 struct LedgerEntry {
     let day: LedgerDay
     let amountCents: Int64

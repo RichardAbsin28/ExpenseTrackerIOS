@@ -11,6 +11,7 @@ struct OverviewView: View {
     @State private var selectedMonth = LedgerDay(.now).month
     @State private var showingBudgetEditor = false
     @State private var budgetLoadFailed = false
+    @State private var includeExcluded = false
     @State private var detail: AnalyticsDetailRequest?
     @State private var editing: LedgerTransaction?
 
@@ -19,10 +20,11 @@ struct OverviewView: View {
     }
 
     var body: some View {
-        let selection = SpendingSelection(dates: selectedMonth.days)
+        let selection = SpendingSelection(dates: selectedMonth.days, includeExcluded: includeExcluded)
         let entries = transactions.map(\.entry)
         let spending = SpendingSummary.calculate(entries: entries, selection: selection)
-        let summary = BudgetSummary(budgetCents: budget?.amountCents, netCents: spending.netCents)
+        let budgetSpending = SpendingSummary.calculate(entries: entries, dates: selectedMonth.days)
+        let summary = BudgetSummary(budgetCents: budget?.amountCents, netCents: budgetSpending.netCents)
         let weeks = SpendingSeries.buckets(entries: entries, selection: selection,
                                           interval: .weekly, today: LedgerDay(.now))
         let recent = transactions.filter { selection.dates.contains(LedgerDay(key: $0.dayKey)) }.prefix(5)
@@ -31,9 +33,11 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 20) {
                 MonthNavigation(selectedMonth: $selectedMonth, currentMonth: currentMonth, allowFuture: true)
                 BudgetCard(summary: summary) { showingBudgetEditor = true }
+                AnalyticsInclusionToggle(includeExcluded: $includeExcluded)
+                    .analyticsCard()
                 CategoryBreakdownCard(spending: spending) { category in
                     detail = AnalyticsDetailRequest(title: category.spendingTitle,
-                                                    selection: SpendingSelection(dates: selection.dates, category: category),
+                                                    selection: SpendingSelection(dates: selection.dates, category: category, includeExcluded: selection.includeExcluded),
                                                     showCategoryTrends: true)
                 }
                 PeriodChartCard(title: "Weekly Spending",

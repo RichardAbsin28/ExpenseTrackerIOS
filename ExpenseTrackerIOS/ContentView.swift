@@ -25,8 +25,7 @@ struct ContentView: View {
             }
             Tab("Big Buys", systemImage: "bag") {
                 NavigationStack {
-                    ContentUnavailableView("No Large Purchases", systemImage: "bag")
-                        .navigationTitle("Large Purchases")
+                    BigBuysView()
                         .toolbar { addToolbar }
                 }
             }

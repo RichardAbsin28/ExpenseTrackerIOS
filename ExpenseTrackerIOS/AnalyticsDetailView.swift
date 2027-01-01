@@ -12,24 +12,36 @@ struct AnalyticsDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: [SortDescriptor(\LedgerTransaction.dayKey, order: .reverse),
                   SortDescriptor(\LedgerTransaction.name)]) private var transactions: [LedgerTransaction]
+    @State private var includeExcluded: Bool
     @State private var editing: LedgerTransaction?
     @State private var periodDetail: AnalyticsDetailRequest?
     let request: AnalyticsDetailRequest
 
+    init(request: AnalyticsDetailRequest) {
+        self.request = request
+        _includeExcluded = State(initialValue: request.selection.includeExcluded)
+    }
+
+    private var selection: SpendingSelection {
+        var selection = request.selection
+        selection.includeExcluded = includeExcluded
+        return selection
+    }
+
     private var matchingTransactions: [LedgerTransaction] {
-        transactions.filter { request.selection.matches($0.entry) }
+        transactions.filter { selection.matches($0.entry) }
     }
 
     var body: some View {
         let entries = transactions.map(\.entry)
-        let spending = SpendingSummary.calculate(entries: entries, selection: request.selection)
+        let spending = SpendingSummary.calculate(entries: entries, selection: selection)
         let today = LedgerDay(.now)
 
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(request.selection.dates.spendingTitle)
+                        Text(selection.dates.spendingTitle)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Text("Net Spending")
@@ -45,7 +57,10 @@ struct AnalyticsDetailView: View {
                     }
                     .analyticsCard()
 
-                    if request.selection.category == nil, !spending.categoryAmounts.isEmpty {
+                    AnalyticsInclusionToggle(includeExcluded: $includeExcluded, identifier: "detailIncludeExcludedExpenses")
+                        .analyticsCard()
+
+                    if selection.category == nil, !spending.categoryAmounts.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Spending by Category")
                                 .font(.title3.bold())
@@ -55,16 +70,16 @@ struct AnalyticsDetailView: View {
                     }
 
                     if request.showCategoryTrends {
-                        let color = request.selection.category?.chartColor ?? .blue
-                        let weekly = SpendingSeries.buckets(entries: entries, selection: request.selection,
+                        let color = selection.category?.chartColor ?? .blue
+                        let weekly = SpendingSeries.buckets(entries: entries, selection: selection,
                                                             interval: .weekly, today: today)
-                        PeriodChartCard(title: "Weekly Trend", subtitle: request.selection.dates.spendingTitle,
+                        PeriodChartCard(title: "Weekly Trend", subtitle: selection.dates.spendingTitle,
                                         buckets: weekly, color: color, identifier: "detailWeeklyChart",
                                         onSelect: selectPeriod)
 
-                        let reference = request.selection.dates.upperBound.month
+                        let reference = selection.dates.upperBound.month
                         let firstMonth = reference.offset(by: -5) ?? LedgerMonth(key: 101)
-                        let history = request.selection.replacingDates(with: firstMonth.firstDay...request.selection.dates.upperBound)
+                        let history = selection.replacingDates(with: firstMonth.firstDay...selection.dates.upperBound)
                         let monthly = SpendingSeries.buckets(entries: entries, selection: history,
                                                              interval: .monthly, today: today)
                         PeriodChartCard(title: "Monthly Trend", subtitle: history.dates.spendingTitle,
@@ -98,7 +113,7 @@ struct AnalyticsDetailView: View {
     private func selectPeriod(_ bucket: SpendingBucket) {
         periodDetail = AnalyticsDetailRequest(
             title: bucket.period.title,
-            selection: request.selection.replacingDates(with: bucket.period.dates)
+            selection: selection.replacingDates(with: bucket.period.dates)
         )
     }
 }
@@ -106,6 +121,7 @@ struct AnalyticsDetailView: View {
 struct AnalyticsTransactionsCard: View {
     let title: String
     let transactions: [LedgerTransaction]
+    var identifierPrefix = "analyticsTransaction"
     let edit: (LedgerTransaction) -> Void
 
     var body: some View {
@@ -132,7 +148,7 @@ struct AnalyticsTransactionsCard: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("analyticsTransaction-\(transaction.name)")
+                        .accessibilityIdentifier("\(identifierPrefix)-\(transaction.name)")
                         if transaction.id != transactions.last?.id { Divider() }
                     }
                 }

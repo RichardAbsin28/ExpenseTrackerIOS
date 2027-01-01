@@ -10,6 +10,7 @@ struct TrendsView: View {
     @State private var range = TrendRange.sixMonths
     @State private var customMonths = 6
     @State private var category: Category?
+    @State private var includeExcluded = false
     @State private var interval = AnalyticsInterval.monthly
     @State private var editingCustomRange = false
     @State private var detail: AnalyticsDetailRequest?
@@ -17,7 +18,7 @@ struct TrendsView: View {
     var body: some View {
         let selection = SpendingSelection(
             dates: range.dates(ending: referenceMonth, today: today, customMonths: customMonths),
-            category: category
+            category: category, includeExcluded: includeExcluded
         )
         let entries = transactions.map(\.entry)
         let monthly = SpendingSeries.buckets(entries: entries, selection: selection,
@@ -124,6 +125,8 @@ struct TrendsView: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("trendInterval")
 
+            Divider()
+            AnalyticsInclusionToggle(includeExcluded: $includeExcluded, identifier: "trendIncludeExcludedExpenses")
             Text(selection.dates.spendingTitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)

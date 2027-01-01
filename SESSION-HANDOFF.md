@@ -1,16 +1,25 @@
 # ExpenseTrackerIOS session handoff
 
-Updated December 31, 2026. Start here after reading `expense-tracker-prd.md`, especially FR-005, FR-006, ADR-003, M3 and §11. The PRD is the product and acceptance authority.
+Updated December 31, 2026. Start here after reading `expense-tracker-prd.md`, especially FR-008, INV-003/005/006, ADR-002/003, M4 and §11. The PRD is the product and acceptance authority.
 
 ## Repository and milestone state
 
 - Repository `/Users/richardabsin/Desktop/XCode/ExpenseTrackerIOS`, branch `main`, upstream `origin/main`. Open `ExpenseTrackerIOS.xcodeproj` and select scheme `ExpenseTrackerIOS`.
 - M1 and M2 passed their simulator/local gates. M2 checkpoint `6d9d3a1` is the last fully verified milestone.
-- M3 implementation checkpoint `d5d7e41` contains the current code and tests. M3 core simulator gate is **Verified**. M4 is next.
+- M3 implementation checkpoint `d5d7e41` contains the current code and tests. M3 and M4 core simulator gates are **Verified**. M5 (events) is next.
 - Owner's target is iPhone 18 Pro Max, iOS 27.2.1, with recent iOS versions supported. Prior Xcode MCP runs used the iPhone 18 Pro Max simulator on iOS 27.3. Discover the active Xcode workspace and destination at session start rather than relying on the old workspace ID.
 - Native SwiftUI, SwiftData local-only, exact integer-cent ledger, Decimal aggregates. Preserve existing monthly budget history, credit/refund handling and linked credit allocation. `Big Buys` is the approved short tab label.
 - The private `2026 Expense Tracker.pdf` is ignored and must stay out of Git and the shipped app. Production starts with an empty ledger. Synthetic fixtures are debug/test-only.
 - Actual disconnected-network device validation (AC-101.1 and AC-003.2), physical installation and later-scope acceptance remain open. The simulator has no airplane-mode control; earlier local-only checks passed.
+
+## M4 verified (December 31, 2026)
+
+- M3 verification commit `ef8cc38` pushed to `origin/main`.
+- `LedgerSchemaV3` adds optional `largePurchaseExemptionOverride` as a lightweight migration from V2. Legacy V1/V2 and budget/history/link/inclusion migration tests pass. `LargePurchasePolicy` applies gross cents > 50,000, with the default exemption for Rent & Utilities purchases whose normalized name includes the word “rent”. Other qualifying expenses and overrides are user-editable. Classification and budget inclusion are independent.
+- `TransactionDraft`/`TransactionLedger` persist purchase inclusion and exemption, propagating the saved inclusion to associated credits. The editor presents large-purchase controls, the ledger has indicators and a combinable large-purchases filter.
+- `OverviewView` keeps the budget hero budget-counted while charts/totals use the analytics toggle. `TrendsView` and `AnalyticsDetailView` share the same inclusion selection and period/category filters. `BigBuysView` lists nonexempt purchases, linked credits on their own dates, large category net summaries, and separate budget-counted, excluded and combined net spending with detail.
+- Xcode MCP BuildProject succeeded; all 30 unit/storage tests passed, including three `LargePurchaseTests` (`F07571C2-AB5D-4E63-9203-E72E7AF4B191.txt`). Release simulator build passed. The first M4 UI test reached excluded ring/credit, $120 budget-counted and $6,045 all-spending, and $5,925 Shopping detail, then found duplicate accessibility IDs for the parent and modal switches (`2B8D1F7B-98E5-4A79-AEC9-FCAFBF22EC18.txt`). Scoped toggle identifiers to their respective views; the complete UI scenario passed (`0427556B-BC9D-4AC3-BA33-45FB591785A4.txt`), including unchanged budget hero, Trends, detail toggle, Big Buys, re-inclusion and filter. The dark/accessibility-medium iPhone 17e `adaptiveNavigationAndEntry()` passed, and Big Buys screenshot was readable (`/private/tmp/expense-m4-adaptive.xcresult`).
+- The combined detail case reached the correct $5,640 total, then found duplicate transaction accessibility IDs in the parent and sheet (`B6332A03-EDC0-4F30-985D-BA4B40FD3ACD.txt`). Scoped Big Buys transaction IDs separately. `bigBuysCategoryFilterAndCombinedDetail()` passed on iPhone 17e (`/private/tmp/expense-m4-combined.xcresult`) and the combined card screenshot was readable. M3 integrated and historical/deletion regressions passed. Final M4 integrated rerun passed on iPhone 17e (`/private/tmp/expense-m4-integrated-final.xcresult`), final Release build passed, and no-argument migrated Release startup displayed $0 and Set Budget. All eight prior isolated UI regression cases passed on iPhone 18 Pro Max. 40 distinct tests passed (30 unit/storage tests plus 10 UI). Final 30/30 unit/storage rerun `BB6A950F-4A33-4F2C-8270-623ABE64DFE8.txt`; final Xcode MCP build-for-testing passed without errors. M4 core gate verified; FR-008 stays In progress for actual recurring-template exemption in M6, FR-005 for the recurring queue. FR-006 is Verified. No material contract changes made. Next milestone is M5.
 
 ## M3 code map
 
@@ -33,7 +42,7 @@ App source filenames above are under `ExpenseTrackerIOS/`. Overview uses the who
 - Xcode MCP final unit/storage rerun passed 27/27 (`2F9429C6-4D21-4D0A-A94B-03E33A723CEE.txt`). `overviewAndTrendsReconcileAndDrillDown()` passed (`6E283393-45C6-4D36-8C7D-A0A8AA4FCC25.txt`), including editing and custom range. `overviewHistoricalMonthsAndDeletion()` passed (`5BE0A38C-5FB6-45A6-B93E-45CEECB68AE1.txt`), showing $90 prior, $0 empty, and $70 after deleting Shopping across Overview/Trends. Main transaction regression passed (`CD4E144D-737F-408A-A4F8-495E72B561BF.txt`).
 - Release simulator build passed, including after label anchors; no-argument iPhone 17e launch showed $0 and Set Budget with no bundled private PDF or fixture strings. Light screenshots inspected for visible bars, negative category totals and zero/partial periods.
 - All five prior UI cases passed in isolated Xcode MCP invocations. Final dark/accessibility-medium `adaptiveAnalyticsCharts()` on iPhone 17e passed and screenshots inspected (`/private/tmp/expense-m3-adaptive-5.xcresult`). Restored appearance light and content size large; iPhone 18 Pro Max remains selected. BuildProject succeeded with no errors and final Release succeeded. 35 distinct tests passed. See PRD §11.1.
-- Next M4: implement expense-level threshold/exemptions, inclusion editing, Big Buys and combined spending, analytics toggle preserving the budget hero, and exact ledger/credit integration. M6 adds recurring exemption templates.
+- M4 implemented and verified above; M6 adds recurring exemption templates.
 
 ## Historical M3 verification checklist (completed)
 
@@ -72,4 +81,4 @@ Keep PRD evidence current and finish each milestone gate before beginning the ne
 
 Copy this prompt into a new Codex session opened in this repository.
 
-> Continue implementing ExpenseTrackerIOS from `main`. Read the PRD and this handoff. M1–M3 core simulator gates are verified. Begin M4 according to FR-008, D-006, D-020 and INV-003/005/006. Preserve shared exact financial calculations, budget history, linked credits, local-only persistence and the excluded private PDF. Use Xcode MCP for builds and isolated UI tests, record actual evidence in §11, and commit/push with descriptive subject, explanation and final milestone/requirement bullet. Advance to M5 only after M4 gate passes. Ask only for material decisions or real blockers.
+> Continue implementing ExpenseTrackerIOS from `main`. Read the PRD and this handoff. M1–M4 core simulator gates are verified. Begin M5 (events) according to FR-010, D-010 and INV-001/003, preserving exact shared financial calculations, credit allocation/inclusion, expense-level exemptions, budget history and local-only persistence. Use Xcode MCP for builds and isolated UI tests, record actual evidence in §11, and commit/push with descriptive subject, explanation and relevant milestone/requirement IDs as a final bullet. Advance to M6 only after M5 gate passes. Keep the private PDF out of Git and the app bundle. Ask only for material decisions or real blockers.

@@ -150,6 +150,16 @@ struct TransactionRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if transaction.isLargePurchase {
+                    Label("Large purchase", systemImage: "bag")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if !transaction.includedInBudget {
+                    Text("Excluded from budget")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if let date = LedgerDay(key: transaction.dayKey).date() {
                     Text(date, format: .dateTime.year().month(.abbreviated).day())
                         .font(.caption)
@@ -173,6 +183,7 @@ private struct TransactionFilterEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Binding private var filter: LedgerFilter
     @State private var category: Category?
+    @State private var largePurchasesOnly: Bool
     @State private var useDateRange: Bool
     @State private var startDate: Date
     @State private var endDate: Date
@@ -183,6 +194,7 @@ private struct TransactionFilterEditor: View {
         let today = Date()
         let monthStart = Calendar.current.dateInterval(of: .month, for: today)?.start ?? today
         _category = State(initialValue: value.category)
+        _largePurchasesOnly = State(initialValue: value.largePurchasesOnly)
         _useDateRange = State(initialValue: value.dateRange != nil)
         _startDate = State(initialValue: value.dateRange?.lowerBound.date() ?? monthStart)
         _endDate = State(initialValue: value.dateRange?.upperBound.date() ?? today)
@@ -199,6 +211,8 @@ private struct TransactionFilterEditor: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("filterCategory")
+                Toggle("Large purchases only", isOn: $largePurchasesOnly)
+                    .accessibilityIdentifier("filterLargePurchases")
                 Toggle("Date Range", isOn: $useDateRange)
                     .accessibilityIdentifier("filterDateRange")
                 if useDateRange {
@@ -227,6 +241,7 @@ private struct TransactionFilterEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") {
                         filter.category = category
+                        filter.largePurchasesOnly = largePurchasesOnly
                         let start = LedgerDay(startDate)
                         let end = LedgerDay(endDate)
                         filter.dateRange = useDateRange ? min(start, end)...max(start, end) : nil
