@@ -14,8 +14,7 @@ struct ContentView: View {
             }
             Tab("Trends", systemImage: "chart.bar.xaxis") {
                 NavigationStack {
-                    ContentUnavailableView("No Spending Trends", systemImage: "chart.bar")
-                        .navigationTitle("Trends")
+                    TrendsView()
                         .toolbar { addToolbar }
                 }
             }

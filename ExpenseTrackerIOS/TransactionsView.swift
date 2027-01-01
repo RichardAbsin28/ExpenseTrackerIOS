@@ -129,7 +129,7 @@ struct TransactionsView: View {
     }
 }
 
-private struct TransactionRow: View {
+struct TransactionRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let transaction: LedgerTransaction
 

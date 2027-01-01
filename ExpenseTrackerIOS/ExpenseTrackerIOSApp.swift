@@ -15,6 +15,9 @@ struct ExpenseTrackerIOSApp: App {
             if isNewStore, arguments.contains("--ui-test-year") {
                 try DebugLedgerFixture.seedRepresentativeYear(in: container)
             }
+            if isNewStore, arguments.contains("--ui-test-analytics") {
+                try DebugLedgerFixture.seedAnalytics(in: container)
+            }
             return container
         }
         return try LedgerStore.makeContainer(inMemory: arguments.contains("--ui-test"))

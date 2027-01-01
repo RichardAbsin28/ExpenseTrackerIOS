@@ -107,6 +107,12 @@ struct LedgerEntry {
     var signedCents: Decimal {
         kind == .credit ? -Decimal(amountCents) : Decimal(amountCents)
     }
+
+    /// Allocated credits participate in the spending category they offset.
+    /// The Credits category in analytics represents unallocated credits.
+    var spendingCategory: Category {
+        kind == .credit ? (offsetCategory ?? .credits) : category
+    }
 }
 
 struct SpendingSummary {
@@ -122,16 +128,23 @@ struct SpendingSummary {
         dates: ClosedRange<LedgerDay>,
         includeExcluded: Bool = false
     ) -> Self {
+        calculate(entries: entries, selection: SpendingSelection(dates: dates, includeExcluded: includeExcluded))
+    }
+
+    static func calculate(entries: [LedgerEntry], selection: SpendingSelection) -> Self {
         var result = Self()
-        for entry in entries where dates.contains(entry.day) && (includeExcluded || entry.includedInBudget) {
-            let category = entry.kind == .credit ? entry.offsetCategory : entry.category
-            if let category, category != .credits {
-                result.categoryCents[category, default: 0] += entry.signedCents
-            } else {
+        for entry in entries where selection.matches(entry) {
+            if entry.spendingCategory == .credits {
                 result.unallocatedCreditCents += entry.signedCents
+            } else {
+                result.categoryCents[entry.spendingCategory, default: 0] += entry.signedCents
             }
         }
         return result
+    }
+
+    func amount(for category: Category) -> Decimal {
+        category == .credits ? unallocatedCreditCents : categoryCents[category, default: 0]
     }
 }
 

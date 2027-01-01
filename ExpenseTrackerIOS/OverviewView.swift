@@ -5,29 +5,46 @@ struct OverviewView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Query private var budgets: [MonthlyBudget]
-    @Query private var transactions: [LedgerTransaction]
+    @Query(sort: [SortDescriptor(\LedgerTransaction.dayKey, order: .reverse),
+                  SortDescriptor(\LedgerTransaction.name)]) private var transactions: [LedgerTransaction]
     @State private var currentMonth = LedgerDay(.now).month
     @State private var selectedMonth = LedgerDay(.now).month
     @State private var showingBudgetEditor = false
     @State private var budgetLoadFailed = false
+    @State private var detail: AnalyticsDetailRequest?
+    @State private var editing: LedgerTransaction?
 
     private var budget: MonthlyBudget? {
         budgets.first { $0.monthKey == selectedMonth.key }
     }
 
-    private var spending: SpendingSummary {
-        SpendingSummary.calculate(entries: transactions.map(\.entry), dates: selectedMonth.days)
-    }
-
     var body: some View {
-        let spending = spending
+        let selection = SpendingSelection(dates: selectedMonth.days)
+        let entries = transactions.map(\.entry)
+        let spending = SpendingSummary.calculate(entries: entries, selection: selection)
         let summary = BudgetSummary(budgetCents: budget?.amountCents, netCents: spending.netCents)
+        let weeks = SpendingSeries.buckets(entries: entries, selection: selection,
+                                          interval: .weekly, today: LedgerDay(.now))
+        let recent = transactions.filter { selection.dates.contains(LedgerDay(key: $0.dayKey)) }.prefix(5)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                monthSelector
+                MonthNavigation(selectedMonth: $selectedMonth, currentMonth: currentMonth, allowFuture: true)
                 BudgetCard(summary: summary) { showingBudgetEditor = true }
-                CategoryTotalsView(spending: spending)
+                CategoryBreakdownCard(spending: spending) { category in
+                    detail = AnalyticsDetailRequest(title: category.spendingTitle,
+                                                    selection: SpendingSelection(dates: selection.dates, category: category),
+                                                    showCategoryTrends: true)
+                }
+                PeriodChartCard(title: "Weekly Spending",
+                                subtitle: "Sunday–Saturday · within \(selectedMonth.title)",
+                                buckets: weeks, identifier: "overviewWeeklyChart") { bucket in
+                    detail = AnalyticsDetailRequest(title: bucket.period.title,
+                                                    selection: selection.replacingDates(with: bucket.period.dates))
+                }
+                AnalyticsTransactionsCard(title: "Recent Transactions", transactions: Array(recent)) {
+                    editing = $0
+                }
             }
             .padding()
         }
@@ -41,48 +58,18 @@ struct OverviewView: View {
         .sheet(isPresented: $showingBudgetEditor) {
             BudgetEditor(month: selectedMonth, amountCents: budget?.amountCents)
         }
+        .sheet(item: $detail) { request in
+            AnalyticsDetailView(request: request)
+        }
+        .sheet(item: $editing) { transaction in
+            TransactionEditor(transaction: transaction)
+        }
         .alert("Unable to Load Budget History", isPresented: $budgetLoadFailed) {
             Button("Retry") { establishBudgets() }
             Button("Dismiss", role: .cancel) {}
         } message: {
             Text("Your saved budgets are still available. Try again to establish inherited months.")
         }
-    }
-
-    private var monthSelector: some View {
-        HStack(spacing: 12) {
-            Button {
-                selectedMonth = selectedMonth.previous
-            } label: {
-                Image(systemName: "chevron.left")
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityLabel("Previous month")
-            .accessibilityIdentifier("previousMonth")
-
-            Spacer()
-            Button {
-                selectedMonth = currentMonth
-            } label: {
-                Text(selectedMonth.title)
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.primary)
-            }
-            .accessibilityIdentifier("selectedMonth")
-            .accessibilityHint("Return to the current month")
-            Spacer()
-
-            Button {
-                selectedMonth = selectedMonth.next
-            } label: {
-                Image(systemName: "chevron.right")
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityLabel("Next month")
-            .accessibilityIdentifier("nextMonth")
-        }
-        .buttonStyle(.plain)
     }
 
     private func refreshCalendar() {
@@ -212,53 +199,6 @@ private struct BudgetCard: View {
                 .accessibilityIdentifier(id)
         }
         .font(.subheadline)
-    }
-}
-
-private struct CategoryTotalsView: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    let spending: SpendingSummary
-
-    private var categories: [Category] {
-        Category.allCases.filter { spending.categoryCents[$0] != nil }
-            .sorted { spending.categoryCents[$0, default: 0] > spending.categoryCents[$1, default: 0] }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Spending by Category")
-                .font(.title3.bold())
-            if categories.isEmpty && spending.unallocatedCreditCents == 0 {
-                Text("No transactions this month.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(categories, id: \.self) { category in
-                categoryRow(category.rawValue, cents: spending.categoryCents[category, default: 0])
-            }
-            if spending.unallocatedCreditCents != 0 {
-                categoryRow("Unallocated Credits", cents: spending.unallocatedCreditCents)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
-    }
-
-    private func categoryRow(_ title: String, cents: Decimal) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-        return layout {
-            Text(title)
-            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
-            Text(Money.display(cents: cents))
-                .fontWeight(.semibold)
-                .monospacedDigit()
-                .layoutPriority(1)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("categoryTotal-\(title)")
     }
 }
 
